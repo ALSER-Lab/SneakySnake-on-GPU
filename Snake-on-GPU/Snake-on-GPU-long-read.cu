@@ -48,8 +48,9 @@
 //#define warp_size 32 //how many warps per streaming multiprocessor
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
-#define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define PRINT 1 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
+#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define PRINT_READREF_FILE 1 //0 disables it, if this is 1 the input file gets printed to the console
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -160,7 +161,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 {
     //threadId.x, blockId.x, blockDim.x, gridDim.x
 #if PRINT
-    	printf("DEBUG %d,%d: running kernel with thread %d/%d in block %d/%d \n", threadIdx.x, blockIdx.x, threadIdx.x, blockDim.x, blockIdx.x, gridDim.x);
+    printf("DEBUG %d,%d: running kernel with thread %d/%d in block %d/%d \n", threadIdx.x, blockIdx.x, threadIdx.x, blockDim.x, blockIdx.x, gridDim.x);
 #endif
 
     int Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0);
@@ -190,73 +191,72 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 	printf("DEBUG %d,%d: thread %d in block %d will run rows %d to %d (excluded) to find longest escape segment\n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x, rowStart, rowEnd);
 #endif
 
-    while (start + checkpoint/bpInUint < end){//in each iteration one checkpoint is established 
+    while (start + checkpoint/bpInUint < end) {//in each iteration one checkpoint is established 
 #if PRINT
         printf("DEBUG %d,%d: checkpoint is at basepair index %d \n", threadIdx.x, blockIdx.x, checkpoint);
 #endif
-	localCounterMax = 0;
+	    localCounterMax = 0;
         //each thread should go over several rows in the SNR Graph, here we go over consecutive rows for a given thread. Rows go from -ErrorThreshold to ErrorThreshold
         for (int row = rowStart; row < rowEnd; row++)
         {//a positive row means read is right shifted in comparison to ref and a negative row means read is left shifted in comparison to ref
-	   int absRow = row;
-	   if (absRow < 0)
-	     absRow *= -1;
+            int absRow = row;
+            if (absRow < 0)
+	            absRow *= -1;
             localCounter = 0;//for each row the length of the escape segment should be computed, thus the counter has to be resetted for new row
             position = checkpoint/bpInUint;//start at checkpoint
-         #if PRINT > 1
-	    printf("position for row %d is %d, with checkpoint %d \n", row, position, checkpoint);
- 	 #endif
-	    while (true)//calculates length of escape segment by going through uints, breaks at mismatch
+#if PRINT > 1
+	        printf("position for row %d is %d, with checkpoint %d \n", row, position, checkpoint);
+#endif
+	        while (true)//calculates length of escape segment by going through uints, breaks at mismatch
             {
                 //if read does not quite fit into multiples of uints that is not an issue since it will be completed on both sides with 0's that will yield a perfect match. However, we must quit the loop if we are through
                 if (start + position == end)
-			break;
+			        break;
 
-		uint RefTmp;
-		uint ReadTmp;
-		uint RefTmpHelp;
-		ReadTmp = Dev_ReadSeq[start + position];
-		if (row > 0){//net insertion/shift right
-			int RefPos = start + position - row/bpInUint;
-			if (RefPos >= end)
-				RefTmp = 0xffffffff;
-			else
-				RefTmp = Dev_RefSeq[RefPos];
+		        uint RefTmp;
+		        uint ReadTmp;
+		        uint RefTmpHelp;
+		        ReadTmp = Dev_ReadSeq[start + position];
+		        if (row > 0) {//net insertion/shift right
+			        int RefPos = start + position - row/bpInUint;
+			        if (RefPos >= end)
+				        RefTmp = 0xffffffff;
+			        else
+				        RefTmp = Dev_RefSeq[RefPos];
 			
-			if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
-			    RefTmpHelp = 0xffffffff;
-			else
-			    RefTmpHelp = Dev_RefSeq[RefPos + 1];
+			        if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
+			            RefTmpHelp = 0xffffffff;
+			        else
+			            RefTmpHelp = Dev_RefSeq[RefPos + 1];
 
-			RefTmp = RefTmp << bpBits * (absRow % bpInUint);
-			RefTmp = RefTmp | (RefTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
-		}
-		else {//deletion/shift left
-			int RefPos = start + position - row/bpInUint;
-			if (RefPos < start)
-				RefTmp = 0xffffffff;
-			else
-				RefTmp = Dev_RefSeq[RefPos];
+			        RefTmp = RefTmp << bpBits * (absRow % bpInUint);
+			        RefTmp = RefTmp | (RefTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
+		        } else {//deletion/shift left
+			        int RefPos = start + position - row/bpInUint;
+			        if (RefPos < start)
+				        RefTmp = 0xffffffff;
+			        else
+				        RefTmp = Dev_RefSeq[RefPos];
 			
-			if (RefPos-1 < start)//outside bounds, thus 1111 will be used to not have an accidental match
-			    RefTmpHelp = 0xffffffff;
-			else
-			    RefTmpHelp = Dev_RefSeq[RefPos - 1];
+			        if (RefPos-1 < start)//outside bounds, thus 1111 will be used to not have an accidental match
+			            RefTmpHelp = 0xffffffff;
+			        else
+			            RefTmpHelp = Dev_RefSeq[RefPos - 1];
 
-			RefTmp = RefTmp >> bpBits * (absRow % bpInUint);
-			RefTmp = RefTmp | (RefTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
-		}
+			        RefTmp = RefTmp >> bpBits * (absRow % bpInUint);
+			        RefTmp = RefTmp | (RefTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
+		        }
 
-		xorComparison = RefTmp ^ ReadTmp;
+		        xorComparison = RefTmp ^ ReadTmp;
 		
-		if (start + position == end-1){//additional bits (outside read) are set to 0 (shouldn't be counted)
-			xorComparison = xorComparison & (0xFFFFFFFF << ((ReadLength % bpInUint)*bpBits));
-		}
+		        if (start + position == end-1) {//additional bits (outside read) are set to 0 (shouldn't be counted)
+			        xorComparison = xorComparison & (0xFFFFFFFF << ((ReadLength % bpInUint)*bpBits));
+		        }
 
 #if SNR //saving into SNR graph for later printing
-		singNetRout[blockIdx.x * Number_of_Uints_inside_each_read * (2*ErrThreshold+1) + Number_of_Uints_inside_each_read * (row+ErrThreshold) + position] = xorComparison;
+		        singNetRout[blockIdx.x * Number_of_Uints_inside_each_read * (2*ErrThreshold+1) + Number_of_Uints_inside_each_read * (row+ErrThreshold) + position] = xorComparison;
 #endif
-		if (position == checkpoint/bpInUint){//first iteration looking at the first uint after a new checkpoint we need to shift out the first few bits that we already considered up to the checkpoint
+		        if (position == checkpoint/bpInUint) {//first iteration looking at the first uint after a new checkpoint we need to shift out the first few bits that we already considered up to the checkpoint
                      int shift = (checkpoint % bpInUint)*bpBits;
                      xorComparison = xorComparison << shift;
                      if (shift > 0){
@@ -264,26 +264,26 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
                      }
                  }
                  int increment;
-                 if (xorComparison == 0){//__clz does not count full zero uints
+                 if (xorComparison == 0) {//__clz does not count full zero uints
                      increment = bpInUint;
                  }
-                 else{
+                 else {
                      increment = __clz(xorComparison)/bpBits;
                  }
                  localCounter += increment;
-                 if (increment != 0 && (checkpoint + localCounter) % bpInUint == 0){//equal to all 0's, however the shifted 1 (used above to keep a proper count) prevents all 0's => treated specially
+                 if (increment != 0 && (checkpoint + localCounter) % bpInUint == 0) {//equal to all 0's, however the shifted 1 (used above to keep a proper count) prevents all 0's => treated specially
                      position += 1;
                  }
-                 else{
+                 else {
                      break;//checkpoint reached, seize further computation to prevent calculating whole SNR Graph
                  }
 
             }//end while(true)
 #if PRINT > 1
-	printf("DEBUG %d,%d: row %d finished with the escape segment length of %d (max so far %d) \n", threadIdx.x, blockIdx.x, row, localCounter, localCounterMax);
+	        printf("DEBUG %d,%d: row %d finished with the escape segment length of %d (max so far %d) \n", threadIdx.x, blockIdx.x, row, localCounter, localCounterMax);
 #endif
             if (localCounter > localCounterMax)//update maximum length of escape segment
-                    localCounterMax = localCounter;
+                localCounterMax = localCounter;
         }//end for (int row = -ErrorThreshold + (2*ErrorThreshold+1)/blockDim.x*threadId.x; row < -ErrorThreshold + (2*ErrorThreshold+1)/blockDim.x*(threadId.x+1))
 #if PRINT
         printf("DEBUG %d,%d: the length of the longest escape segment is given by %d \n", threadIdx.x, blockIdx.x, localCounterMax);
@@ -291,30 +291,30 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
         atomicMax(&escapeLength[blockIdx.x], localCounterMax); //maximum escape segment is established
         __syncthreads();//only when all threads are finished with their rows can the next checkpoint be established for all threads
         checkpoint += escapeLength[blockIdx.x] + 1; //+1 since the element in the vertical routing track does not need to match
-	if (start + checkpoint/bpInUint < end)
+	    if (start + checkpoint/bpInUint < end)
         	AccumulatedErrs += 1;
         __syncthreads();//waits for all threads to load the new checkpoint (would be terrible if escapeLength was resetted before that)
         if (threadIdx.x == 0)
             atomicExch(&escapeLength[blockIdx.x], 0);//resetting escapeLength to 0
         __syncthreads();
 #if PRINT
-         printf("DEBUG %d,%d: Accumulated Errors so far: %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
+        printf("DEBUG %d,%d: Accumulated Errors so far: %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
 #endif
-        if (AccumulatedErrs > ErrThreshold){
+        if (AccumulatedErrs > ErrThreshold) {
 #if PRINT
-        printf("DEBUG %d,%d: the accumulated errors surpassed the error threshold with value %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
+            printf("DEBUG %d,%d: the accumulated errors surpassed the error threshold with value %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
 #endif
 #if SNR == 0
             break;//early shutdown of block since read failed filter
 #endif
-	}
+	    }
     }//end while (start + checkpoint/bpInUint < end)//in each iteration one checkpoint is established 
 
     if (threadIdx.x == 0)
         Dev_Results[blockIdx.x] = AccumulatedErrs;
 
 #if PRINT
-    	printf("DEBUG %d,%d: execution of kernel with thread %d in block %d has terminated \n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x);
+    printf("DEBUG %d,%d: execution of kernel with thread %d in block %d has terminated \n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x);
 #endif
 }
 
@@ -331,66 +331,65 @@ void readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
         printf("Sorry, the file does not exist or you do not have access permission\n");
         exit(-1);
     }
-    for(int this_read = 0; this_read < NumReads; this_read++){//iterate over all reads/lines of the file
+    for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
 	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
 	    int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
 	    //encoded as: AC ... = 0000 0010 within one uint. Basically BigEndian on word/array level. Thus the second uint stores bases 9-16
         //This encoding allows the use of clz operation
 	    p = strtok(line, "\t");//breaks line using the delimiter "\t", returns pointer to first element (read)
-	    for (int j = 0; j < ReadLength; j++){
-		switch(p[j]){
-		    case 'A':
-			break;//do nothing (this is like storing 0000)
-		    case 'C'://should actually just advance by 4 bits, but since array notation jumps by 32 bits we should jump in every 32/4 = 8th iteration one further
-			SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1); //sets second bit... 0010 of jth basepair inside uint
-			break;//                                               offset in basepairs within current uint + second bit
-		    case 'G':
-			SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets first bit... 0001
-			break;
-		    case 'T':
-			SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
-			SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
-		}
+	    for (int j = 0; j < ReadLength; j++) {
+            switch(p[j]) {
+                case 'A':
+                    break;//do nothing (this is like storing 0000)
+                case 'C'://should actually just advance by 4 bits, but since array notation jumps by 32 bits we should jump in every 32/4 = 8th iteration one further
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1); //sets second bit... 0010 of jth basepair inside uint
+                    break;//                                               offset in basepairs within current uint + second bit
+                case 'G':
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets first bit... 0001
+                    break;
+                case 'T':
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+            }
 	    }
 	    //fill with 1's to count it as an error when comparing a base (ACTG) against nothing
-            for (int j = ReadLength; j < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)) * bpInUint; j++){
-                    ReadSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
-            }
+        for (int j = ReadLength; j < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)) * bpInUint; j++) {
+            ReadSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+        }
 	    p = strtok(NULL, "\t");//advances to the next string in the broken line, in this case the reference
-	    for (int j = 0; j < ReadLength; j++){
-		switch(p[j]){
-		    case 'A':
-			break;//do nothing (this is like storing 0000)
-		    case 'C':
-			SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
-			break;
-		    case 'G':
-			SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
-			break;
-		    case 'T':
-			SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
-			SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
-		}
-	    }
-	    for (int j = ReadLength; j < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)) * bpInUint; j++){
-                   RefSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+	    for (int j = 0; j < ReadLength; j++) {
+            switch(p[j]){
+                case 'A':
+                    break;//do nothing (this is like storing 0000)
+                case 'C':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                    break;
+                case 'G':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
+                    break;
+                case 'T':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
             }
-	    
-    for (int k = 0; k < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)); k++)
-	    printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(ReadSeq[k + read_offset]));
-    printf("\n");
-    for (int k = 0; k < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)); k++)
-	    printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(RefSeq[k + read_offset]));
-    printf("\n");
+	    }
+	    for (int j = ReadLength; j < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)) * bpInUint; j++) {
+            RefSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+        }
+#if PRINT_READREF_FILE
+        for (int k = 0; k < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)); k++)
+            printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(ReadSeq[k + read_offset]));
+        printf("\n");
+        for (int k = 0; k < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)); k++)
+            printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(RefSeq[k + read_offset]));
+        printf("\n");
+#endif
     }
     fclose(fp);
 }
 
 //used when setting up cuda
-void cudaCheckError(cudaError_t cudaStatus, const char* err)
-{
-    if(cudaStatus != cudaSuccess)
-    {
+void cudaCheckError(cudaError_t cudaStatus, const char* err) {
+    if(cudaStatus != cudaSuccess) {
         fprintf(stderr, err);
         cudaDeviceReset();
         exit(EXIT_FAILURE);
@@ -398,9 +397,8 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err)
 }
 
 
-int main(int argc, const char * const argv[])
-{
-   if (argc != 6){
+int main(int argc, const char * const argv[]) {
+    if (argc != 6) {
         printf("Incorrect arguments..\n./Snake-on-GPU-long-read [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshld] [ThreadsPerRead]\n");
         exit(-1);
     }
@@ -410,13 +408,13 @@ int main(int argc, const char * const argv[])
     const char * const filename = argv[2]; //filename of file with read and ref combinations
     int ErrorThreshold = atoi(argv[4]);
     int Concurrent_threads_In_Read = atoi(argv[5]); 
-//should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
-//the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
+    //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
+    //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
     //get number of CUDA devices (GPUs)
     int device_count;
     cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!");
-    if (device_count == 0){
+    if (device_count == 0) {
         fprintf(stderr, "gpuDeviceInit() CUDA error: no devices supporting CUDA.\n");
         exit(EXIT_FAILURE);
     }
@@ -493,13 +491,13 @@ int main(int argc, const char * const argv[])
     cudaFree(singNetRout);
     printf("store SNR Graph\n");
     FILE *fSNR = fopen("SNR_Graph", "wb");
-    for (int block = 0; block < NumReads; block++){
+    for (int block = 0; block < NumReads; block++) {
     	fprintf(fSNR, "SNR Graph of block %d \n", block);
-    	for (int r = 0; r < 2*ErrorThreshold + 1; r++){ 
+    	for (int r = 0; r < 2*ErrorThreshold + 1; r++) { 
     	    fprintf(fSNR, "row %d: ", r - ErrorThreshold);
-	    for (int pos = 0; pos < Number_of_Uints_inside_each_read; pos++){
-		fprintf(fSNR, BP_TO_BINARY_PATTERN, BP_TO_BINARY(singNetRoutHost[block * Number_of_Uints_inside_each_read * (2*ErrorThreshold+1) + Number_of_Uints_inside_each_read * r + pos]));
-	    }
+	        for (int pos = 0; pos < Number_of_Uints_inside_each_read; pos++) {
+		        fprintf(fSNR, BP_TO_BINARY_PATTERN, BP_TO_BINARY(singNetRoutHost[block * Number_of_Uints_inside_each_read * (2*ErrorThreshold+1) + Number_of_Uints_inside_each_read * r + pos]));
+	        }
     	    fputc('\n', fSNR); 
     	}
     	fputc('\n',fSNR);
@@ -516,8 +514,8 @@ int main(int argc, const char * const argv[])
 
     //use threshold to determine the number of accepted reads
     int accepted = 0;
-    for(int i = 0; i < NumReads; i++){
-	printf("Results[%d] = %d \n", i, Results[i]);
+    for(int i = 0; i < NumReads; i++) {
+	    printf("Results[%d] = %d \n", i, Results[i]);
         if(Results[i] <= ErrorThreshold)
           accepted += 1;
     }
