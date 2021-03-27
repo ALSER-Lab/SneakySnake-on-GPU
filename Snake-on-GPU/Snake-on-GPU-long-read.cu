@@ -51,6 +51,7 @@
 #define PRINT 1 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
 #define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 1 //0 disables it, if this is 1 the input file gets printed to the console
+#define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -217,8 +218,8 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 		        uint ReadTmp;
 		        uint RefTmpHelp;
 		        ReadTmp = Dev_ReadSeq[start + position];
+                int RefPos = start + position - row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
-			        int RefPos = start + position - row/bpInUint;
 			        if (RefPos >= end)
 				        RefTmp = 0xffffffff;
 			        else
@@ -232,7 +233,6 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 			        RefTmp = RefTmp << bpBits * (absRow % bpInUint);
 			        RefTmp = RefTmp | (RefTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
 		        } else {//deletion/shift left
-			        int RefPos = start + position - row/bpInUint;
 			        if (RefPos < start)
 				        RefTmp = 0xffffffff;
 			        else
@@ -248,16 +248,29 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 		        }
 
 		        xorComparison = RefTmp ^ ReadTmp;
-		
+
+#if SNR //saving into SNR graph for later printing
+                uint slice_index = blockIdx.x * (Number_of_Uints_inside_each_read + 1) * (2*ErrThreshold+1);
+                uint row_index = (Number_of_Uints_inside_each_read + 1) * (row+ErrThreshold);
+                int position_index = RefPos;
+                uint snr_index = slice_index + row_index + position_index;
+
+                if(RefPos >= 0 && RefPos <= Number_of_Uints_inside_each_read) {
+                    uint output = xorComparison;
+
+                    if (start + position == end-1)
+                        output |= 0xC;
+                    
+                    singNetRout[snr_index] = output;
+                }
+#endif
+
 		        if (start + position == end-1) {//additional bits (outside read) are set to 0 (shouldn't be counted)
 			        xorComparison = xorComparison & (0xFFFFFFFF << ((ReadLength % bpInUint)*bpBits));
 		        }
 
-#if SNR //saving into SNR graph for later printing
-		        singNetRout[blockIdx.x * Number_of_Uints_inside_each_read * (2*ErrThreshold+1) + Number_of_Uints_inside_each_read * (row+ErrThreshold) + position] = xorComparison;
-#endif
 		        if (position == checkpoint/bpInUint) {//first iteration looking at the first uint after a new checkpoint we need to shift out the first few bits that we already considered up to the checkpoint
-                     int shift = (checkpoint % bpInUint)*bpBits;
+                    int shift = (checkpoint % bpInUint)*bpBits;
                      xorComparison = xorComparison << shift;
                      if (shift > 0){
                          SetBit(xorComparison, shift-1);//must introduce a 1 to mark boundary of shifted uint
@@ -396,7 +409,6 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
     }
 }
 
-
 int main(int argc, const char * const argv[]) {
     if (argc != 6) {
         printf("Incorrect arguments..\n./Snake-on-GPU-long-read [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshld] [ThreadsPerRead]\n");
@@ -450,8 +462,9 @@ int main(int argc, const char * const argv[]) {
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
     uint* singNetRout;
 #if SNR
-    cudaMalloc((uint**)&singNetRout, NumReads * Number_of_Uints_inside_each_read*(2*ErrorThreshold+1) * sizeof(uint));
-    cudaMemset (singNetRout, 0xCC, NumReads * Number_of_Uints_inside_each_read*(2*ErrorThreshold+1) * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
+    int snr_ints = NumReads * (Number_of_Uints_inside_each_read + 1) * (2 * ErrorThreshold + 1);
+    cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
+    cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
 #endif 
 
     uint* escapeLength;//Used for between thread comparison to take maximum escape length
@@ -486,18 +499,24 @@ int main(int argc, const char * const argv[]) {
     
     //writes the SNR Graph to a file if SNR = 1
 #if SNR //does it also work if the ErrThreshold is surpassed? Just zeros after that... SEGMENTATION FAULT PROBABLY OCCURS SOMEWHERE HERE!!!
-    uint* singNetRoutHost = (uint*) calloc(NumReads * Number_of_Uints_inside_each_read*(2*ErrorThreshold+1), sizeof(uint));
-    cudaMemcpy(singNetRoutHost, singNetRout, NumReads * Number_of_Uints_inside_each_read*(2*ErrorThreshold+1) * sizeof(uint), cudaMemcpyDeviceToHost);//also waits for kernel to finish ~ cudaDeviceSynchronize
+    uint* singNetRoutHost = (uint*) calloc(snr_ints, sizeof(uint));
+    cudaMemcpy(singNetRoutHost, singNetRout, snr_ints * sizeof(uint), cudaMemcpyDeviceToHost);//also waits for kernel to finish ~ cudaDeviceSynchronize
     cudaFree(singNetRout);
     printf("store SNR Graph\n");
     FILE *fSNR = fopen("SNR_Graph", "wb");
     for (int block = 0; block < NumReads; block++) {
     	fprintf(fSNR, "SNR Graph of block %d \n", block);
     	for (int r = 0; r < 2*ErrorThreshold + 1; r++) { 
-    	    fprintf(fSNR, "row %d: ", r - ErrorThreshold);
-	        for (int pos = 0; pos < Number_of_Uints_inside_each_read; pos++) {
-		        fprintf(fSNR, BP_TO_BINARY_PATTERN, BP_TO_BINARY(singNetRoutHost[block * Number_of_Uints_inside_each_read * (2*ErrorThreshold+1) + Number_of_Uints_inside_each_read * r + pos]));
-	        }
+    	    fprintf(fSNR, "row %5d: ", r - ErrorThreshold);
+	        for (int pos = 0; pos < (Number_of_Uints_inside_each_read); pos++) {
+                int index = block * (Number_of_Uints_inside_each_read + 1) * (2*ErrorThreshold+1) + (Number_of_Uints_inside_each_read + 1) * r + pos;
+                int32_t data = singNetRoutHost[index];
+#if SNR_HEX
+                fprintf(fSNR, "%d %08X ", index, data);
+#else
+                fprintf(fSNR, BP_TO_BINARY_PATTERN, BP_TO_BINARY(data));
+#endif
+            }
     	    fputc('\n', fSNR); 
     	}
     	fputc('\n',fSNR);
