@@ -48,9 +48,9 @@
 //#define warp_size 32 //how many warps per streaming multiprocessor
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
-#define PRINT 1 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
+#define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
 #define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
-#define PRINT_READREF_FILE 1 //0 disables it, if this is 1 the input file gets printed to the console
+#define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
@@ -252,14 +252,13 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 #if SNR //saving into SNR graph for later printing
                 uint slice_index = blockIdx.x * (Number_of_Uints_inside_each_read + 1) * (2*ErrThreshold+1);
                 uint row_index = (Number_of_Uints_inside_each_read + 1) * (row+ErrThreshold);
-                int position_index = RefPos;
+                int position_index = position;
                 uint snr_index = slice_index + row_index + position_index;
-
-                if(RefPos >= 0 && RefPos <= Number_of_Uints_inside_each_read) {
+                if(position_index >= 0 && position_index <= Number_of_Uints_inside_each_read) {
                     uint output = xorComparison;
-
-                    if (start + position == end-1)
-                        output |= 0xC;
+                    if (start + position == end-1) {
+                        output |= 0xCCCCCCCC & (0xFFFFFFFF >> (32 - __ffs(output)));
+                    }
                     
                     singNetRout[snr_index] = output;
                 }
