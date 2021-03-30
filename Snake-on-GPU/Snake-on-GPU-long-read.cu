@@ -186,8 +186,12 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
     uint xorComparison;//comparison between (shifted) read and reference
 
     //workload of SNR graph is distributed among different threads. All together they cover -ErrThreshold ... ErrThreshold
-    int rowStart = -ErrThreshold + (2*ErrThreshold+1)*threadIdx.x/blockDim.x; 
-    int rowEnd = -ErrThreshold + (2*ErrThreshold+1)*(threadIdx.x+1)/blockDim.x; 
+    int rowStart = -ErrThreshold + (2*ErrThreshold+1)*threadIdx.x/blockDim.x;
+    if(rowStart < -ReadLength)
+        rowStart = -ReadLength;
+    int rowEnd = -ErrThreshold + (2*ErrThreshold+1)*(threadIdx.x+1)/blockDim.x;
+    if(rowEnd > ReadLength + 1)
+        rowEnd = ReadLength + 1;
 #if PRINT
 	printf("DEBUG %d,%d: thread %d in block %d will run rows %d to %d (excluded) to find longest escape segment\n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x, rowStart, rowEnd);
 #endif
@@ -218,7 +222,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 		        uint ReadTmp;
 		        uint RefTmpHelp;
 		        ReadTmp = Dev_ReadSeq[start + position];
-                int RefPos = start + position - row/bpInUint;
+                int RefPos = start + position + row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
 			        if (RefPos >= end)
 				        RefTmp = 0xffffffff;
