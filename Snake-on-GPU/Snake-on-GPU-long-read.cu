@@ -52,6 +52,7 @@
 #define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
+#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -218,40 +219,40 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
                 if (start + position == end)
 			        break;
 
-		        uint RefTmp;
 		        uint ReadTmp;
-		        uint RefTmpHelp;
-		        ReadTmp = Dev_ReadSeq[start + position];
+		        uint RefTmp;
+		        uint ReadTmpHelp;
+		        RefTmp = Dev_RefSeq[start + position];
                 int RefPos = start + position + row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
 			        if (RefPos >= end)
-				        RefTmp = 0xffffffff;
+				        ReadTmp = 0xffffffff;
 			        else
-				        RefTmp = Dev_RefSeq[RefPos];
+				        ReadTmp = Dev_ReadSeq[RefPos];
 			
 			        if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
-			            RefTmpHelp = 0xffffffff;
+			            ReadTmpHelp = 0xffffffff;
 			        else
-			            RefTmpHelp = Dev_RefSeq[RefPos + 1];
+			            ReadTmpHelp = Dev_ReadSeq[RefPos + 1];
 
-			        RefTmp = RefTmp << bpBits * (absRow % bpInUint);
-			        RefTmp = RefTmp | (RefTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
+			        ReadTmp = ReadTmp << bpBits * (absRow % bpInUint);
+			        ReadTmp = ReadTmp | (ReadTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
 		        } else {//deletion/shift left
 			        if (RefPos < start)
-				        RefTmp = 0xffffffff;
+				        ReadTmp = 0xffffffff;
 			        else
-				        RefTmp = Dev_RefSeq[RefPos];
+				        ReadTmp = Dev_ReadSeq[RefPos];
 			
 			        if (RefPos-1 < start)//outside bounds, thus 1111 will be used to not have an accidental match
-			            RefTmpHelp = 0xffffffff;
+			            ReadTmpHelp = 0xffffffff;
 			        else
-			            RefTmpHelp = Dev_RefSeq[RefPos - 1];
+			            ReadTmpHelp = Dev_ReadSeq[RefPos - 1];
 
-			        RefTmp = RefTmp >> bpBits * (absRow % bpInUint);
-			        RefTmp = RefTmp | (RefTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
+			        ReadTmp = ReadTmp >> bpBits * (absRow % bpInUint);
+			        ReadTmp = ReadTmp | (ReadTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
 		        }
 
-		        xorComparison = RefTmp ^ ReadTmp;
+		        xorComparison = ReadTmp ^ RefTmp;
 
 #if SNR //saving into SNR graph for later printing
                 uint slice_index = blockIdx.x * (Number_of_Uints_inside_each_read + 1) * (2*ErrThreshold+1);
@@ -320,7 +321,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 #if PRINT
             printf("DEBUG %d,%d: the accumulated errors surpassed the error threshold with value %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
 #endif
-#if SNR == 0
+#if EARLY_EXIT
             break;//early shutdown of block since read failed filter
 #endif
 	    }
@@ -334,9 +335,35 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 #endif
 }
 
+//Checks a give line for the correct format
+//Returns true if an error is found
+bool checkLine(char* line, int length, int ReadLength, int readCount) {
+    if(strchr(line, '\t') == NULL) {
+        printf("ERROR in read/ref-Pair %d: Tab not found! Read and Reference must be seperated by tab\n", readCount);
+        return true;
+    }
+
+    for(int i = 0; i < ReadLength; i++) {
+        if(line[i] != 'A' && line[i] != 'C' && line[i] != 'T' && line[i] != 'G') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, i + 1);
+            return true;
+        }
+    }
+
+    char* ptr = strchr(line, '\t');
+    for(int i = 1; i <= ReadLength; i++) {
+        if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, ReadLength + i + 1, ptr[i]);
+            return true;
+        }
+    }
+
+    return false;
+}
+
 //this implementation uses 4 bits to encode a single character => allows for more information than just ACTG, for example N (unknown base pair)
 //ReadLength measures the length of the read in basepairs
-void readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, const char * const filename){
+bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, const char * const filename){
     FILE * fp;
     char * line = NULL;
     size_t len = 0;
@@ -349,7 +376,9 @@ void readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
 	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
-	    int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
+	    if(checkLine(line, len, ReadLength, this_read + 1))
+            return true;
+        int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
 	    //encoded as: AC ... = 0000 0010 within one uint. Basically BigEndian on word/array level. Thus the second uint stores bases 9-16
         //This encoding allows the use of clz operation
 	    p = strtok(line, "\t");//breaks line using the delimiter "\t", returns pointer to first element (read)
@@ -401,6 +430,7 @@ void readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
 #endif
     }
     fclose(fp);
+    return false;
 }
 
 //used when setting up cuda
@@ -426,6 +456,9 @@ int main(int argc, const char * const argv[]) {
     //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
     //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
+    if(ErrorThreshold > ReadLength / 5)
+        printf("WARNING: ErrorThreshold is larger than 20%% of the readlength!\n");
+
     //get number of CUDA devices (GPUs)
     int device_count;
     cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!");
@@ -449,7 +482,8 @@ int main(int argc, const char * const argv[]) {
     uint* Results = (uint*) calloc(NumReads, sizeof(uint)); //lower bound for each read/ref combination, combination will be discarded if it is over threshold, initialized to 0 (calloc)
 
     //read from file into host both the sequences and the references
-    readSequences(ReadSeq, RefSeq, NumReads, ReadLength, filename);
+    if(readSequences(ReadSeq, RefSeq, NumReads, ReadLength, filename))
+        return -1;
 #if PRINT
     printf("read/ref have been successfully read");
 #endif
@@ -509,8 +543,15 @@ int main(int argc, const char * const argv[]) {
     FILE *fSNR = fopen("SNR_Graph", "wb");
     for (int block = 0; block < NumReads; block++) {
     	fprintf(fSNR, "SNR Graph of block %d \n", block);
+
+        fprintf(fSNR, "                ");
+        for (int n = 0; n < ReadLength; n++) {
+			if (n%10==0)
+            fprintf(fSNR, "_%-9d",n);
+		}
+        fprintf(fSNR, "\n");
     	for (int r = 0; r < 2*ErrorThreshold + 1; r++) { 
-    	    fprintf(fSNR, "row %5d: ", r - ErrorThreshold);
+    	    fprintf(fSNR, "row %10d: ", r - ErrorThreshold);
 	        for (int pos = 0; pos < (Number_of_Uints_inside_each_read); pos++) {
                 int index = block * (Number_of_Uints_inside_each_read + 1) * (2*ErrorThreshold+1) + (Number_of_Uints_inside_each_read + 1) * r + pos;
                 int32_t data = singNetRoutHost[index];
@@ -537,7 +578,7 @@ int main(int argc, const char * const argv[]) {
     //use threshold to determine the number of accepted reads
     int accepted = 0;
     for(int i = 0; i < NumReads; i++) {
-	    printf("Results[%d] = %d \n", i, Results[i]);
+	    printf("Result[%d] = %d\n", i, Results[i]);
         if(Results[i] <= ErrorThreshold)
           accepted += 1;
     }
