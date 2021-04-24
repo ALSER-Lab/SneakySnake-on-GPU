@@ -30,6 +30,8 @@
   Authors: 
   Nicolas Menet
 	  menetn@ethz.ch
+  Tobias Senti
+      tsenti@student.ethz.ch
   Date:
   February 18th, 2021
 */
@@ -49,7 +51,7 @@
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
 #define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 #define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
@@ -168,7 +170,6 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 
     int Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0);
 
-    //load all variables to shared memory for easier access
     int AccumulatedErrs = 0;//errors over whole read, set by all threads to avoid another synchronization and used to detect early finish of function
 
     int start = Number_of_Uints_inside_each_read * blockIdx.x;///where the read starts
@@ -461,7 +462,7 @@ int main(int argc, const char * const argv[]) {
 
     //get number of CUDA devices (GPUs)
     int device_count;
-    cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!");
+    cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!\n");
     if (device_count == 0) {
         fprintf(stderr, "gpuDeviceInit() CUDA error: no devices supporting CUDA.\n");
         exit(EXIT_FAILURE);
@@ -512,8 +513,6 @@ int main(int argc, const char * const argv[]) {
     cudaEvent_t start, stop;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
-
-    cudaEventRecord(start);//"start clock"
     
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
     cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint), cudaMemcpyHostToDevice);
@@ -525,8 +524,16 @@ int main(int argc, const char * const argv[]) {
     free(ReadSeq);
     free(RefSeq);//no longer needed since memory read/reference data is already copied to gpu
    
+    cudaEventRecord(start);//"start clock"
+
     //call gpu kernel to verify read/ref sequences
     SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, ReadLength, escapeLength, Dev_Results, singNetRout, ErrorThreshold);
+
+    //calculate the ellapsed time
+    cudaEventRecord(stop);//"end clock"
+    cudaEventSynchronize(stop);
+    float milliseconds = 0;
+    cudaEventElapsedTime(&milliseconds, start, stop);
 
     cudaMemcpy(Results, Dev_Results, NumReads * sizeof(uint), cudaMemcpyDeviceToHost);//also waits for kernel to finish ~ cudaDeviceSynchronize
     //free(escapeLength); //somehow does not work, might have to look into that, however this is not vital to performance
@@ -569,12 +576,6 @@ int main(int argc, const char * const argv[]) {
     free(singNetRoutHost);
 #endif
 
-    //calculate the ellapsed time
-    cudaEventRecord(stop);//"end clock"
-    cudaEventSynchronize(stop);
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-
     //use threshold to determine the number of accepted reads
     int accepted = 0;
     for(int i = 0; i < NumReads; i++) {
@@ -583,6 +584,6 @@ int main(int argc, const char * const argv[]) {
           accepted += 1;
     }
     free(Results);
-    printf("E: \t %d \t Snake-on-GPU: \t %5.4f \t Accepted: \t %10d \t Rejected: \t %10d\n", ErrorThreshold, milliseconds, accepted, NumReads - accepted);
+    printf("E: \t %d \t Snake-on-GPU: \t %5.4f ms \t Accepted: \t %10d \t Rejected: \t %10d\n", ErrorThreshold, milliseconds, accepted, NumReads - accepted);
     return 0;
 }
