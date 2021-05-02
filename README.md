@@ -11,10 +11,14 @@ Todo:
     - [x] Additional check of the input file: Correct format
     - [x] Add warning if the error threshold is more than 20% of the read length
     - [x] Add basepair count to SNR_GRAPH
-- [ ] 20.4.21
+- [x] 20.4.21
     - [x] Shared memory variant
         - [x] Simply copy everything to shared memory
         - [x] Page shared memory if the required size is larger then the available one, although loading new pages is slow
-    - [ ] 2 Phase variant, with the goal that threads aren't running idle as soon as they reached a checkpoint -> Loadbalancing
-        - [ ] 1st Phase: Calculate checkpoints per row/thread
-        - [ ] 2nd Phase: Extract total amount of errors
+    - [x] 2 Phase variant, with the goal that threads aren't running idle as soon as they reached a checkpoint -> Loadbalancing
+        - [x] 1st Phase: Calculate checkpoints per row/thread
+        - [x] 2nd Phase: Extract total amount of errors -> not correct for all cases(errorthresholds and number of threads)
+- [ ] 27.4.21
+    - [x] Sketch the Two-Phase algorithm on paper
+    - [x] Add to each variant a short description
+    - [ ] Fix 2nd Phase: gives different results for different number of threads
