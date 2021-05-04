@@ -67,7 +67,7 @@
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 #define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 #define PRINT_PHASE1 1 //If 1, prints the resulting checkpoint table of phase 1
-#define PRINT_PHASE2 0 //If 1, prints debug info during phase 2
+#define PRINT_PHASE2 1 //If 1, prints debug info during phase 2
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -212,7 +212,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
     //workload of SNR graph is distributed among different threads. All together they cover -ErrThreshold ... ErrThreshold
     int rowStart = -ErrThreshold + (2*ErrThreshold+1)*threadIdx.x/blockDim.x;
     int rowEnd = -ErrThreshold + (2*ErrThreshold+1)*(threadIdx.x+1)/blockDim.x;
-#if PRINT
+#if PRINT || PRINT_PHASE1
 	printf("DEBUG %d,%d: thread %d in block %d will run rows %d to %d (excluded) to find longest escape segment\n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x, rowStart, rowEnd);
 #endif
 
@@ -341,6 +341,10 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 
     //Print checkpoints
     if(threadIdx.x == 0) {
+        printf("Threads: ");
+        for(int a = 0; a < blockDim.x; a++)
+            printf("%d ", a);
+        printf("\n");
         for(int i = 0; i < maxCheckpointsPerThread; i++) {
             uint max = 0;
             for(int a = 0; a < blockDim.x; a++) {
@@ -356,14 +360,14 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
     //Phase 2
     int checkpointIndex = threadIdx.x; //Checkpoint index in checkpoints
 
-    uint* max_zeroes = &checkpoints[maxCheckpointsPerThread * blockDim.x]; //Where we store the maximum amount of zeroes
-    uint* errorCount = max_zeroes + 1; //Where we store the total error count
+    uint* max_distance = &checkpoints[maxCheckpointsPerThread * blockDim.x]; //Where we store the maximum amount of zeroes
+    uint* errorCount = max_distance + 1; //Where we store the total error count
     int* globalIndex = (int*)(errorCount + 1); //Index in bp where the last checkpoint was
 
     if(threadIdx.x == 0) {
         *globalIndex = -1;
         *errorCount = 0;
-        *max_zeroes = 0;
+        *max_distance = 0;
     }
     __syncthreads();
 
@@ -371,26 +375,31 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 
     while(*globalIndex < ReadLength) {
         
-        uint zeroes = currentCheckpoint - *globalIndex; //Calculate amount of zeroes to the checkpoint + 1
+        uint distance = currentCheckpoint - *globalIndex; //Calculate distance to the checkpoint next checkpoint
 #if PRINT_PHASE2
         printf("New loop\n");
-        printf("Zeroes: %d\n", zeroes);
+        printf("Checkpoint at: %d\n", currentCheckpoint);
+        printf("Current index: %d\n", *globalIndex);
+        printf("Distance: %d\n", distance);
 #endif
 
-        atomicMax(max_zeroes, zeroes); //Calculate the maximum amount of zeroes
+        atomicMax(max_distance, distance); //Calculate the maximum amount of zeroes
         __syncthreads();
 
         //Calculate the next index
         if(threadIdx.x == 0) {
-            *globalIndex = *globalIndex + *max_zeroes;
-            if(*globalIndex < ReadLength)
+            *globalIndex = *globalIndex + *max_distance;
+            if(*globalIndex < ReadLength) {
                 *errorCount = *errorCount + 1;
-            *max_zeroes = 0;
+            }
 #if PRINT_PHASE2
-            printf("max zeroes: %d\n", *max_zeroes - 1);
+            else
+                printf("Reached end of read!\n");
+            printf("max distance: %d\n", *max_distance);
             printf("new globalIndex: %d\n", *globalIndex);
             printf("new errorCount: %d\n", *errorCount);
 #endif
+            *max_distance = 0;
         }
 
         __syncthreads();
@@ -402,7 +411,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
             checkpointIndex += blockDim.x;//Move to next checkpoint
             currentCheckpoint = checkpoints[checkpointIndex];
 #if PRINT_PHASE2
-            printf("%d\n", currentCheckpoint);
+            printf("Thread %d New current checkpoint: %d\n", threadIdx.x, currentCheckpoint);
 #endif
         }
         while(currentCheckpoint <= *globalIndex );
@@ -533,7 +542,7 @@ int main(int argc, const char * const argv[]) {
     int NumReads = atoi(argv[3]); // Number of read/ref combinations
     const char * const filename = argv[2]; //filename of file with read and ref combinations
     int ErrorThreshold = atoi(argv[4]);
-    int Concurrent_threads_In_Read = min(atoi(argv[5]), ErrorThreshold); //More than ErrorThreshold doesn't make much sense
+    int Concurrent_threads_In_Read = min(atoi(argv[5]), ErrorThreshold*2+1); //More than ErrorThreshold doesn't make much sense
     //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
     //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
