@@ -44,6 +44,8 @@
 
     Phase 2):   We now have a matrix of checkpoints out of which we extract the final solution.
                 During this phase we required synchronization, but do not need to access main memory or do any difficult calculations.
+
+    As it turns out, this method is not only slower but also wrong. The calculation of checkpoints cannot be split up.
               
 */
 

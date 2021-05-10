@@ -18,7 +18,26 @@ Todo:
     - [x] 2 Phase variant, with the goal that threads aren't running idle as soon as they reached a checkpoint -> Loadbalancing
         - [x] 1st Phase: Calculate checkpoints per row/thread
         - [x] 2nd Phase: Extract total amount of errors -> not correct for all cases(errorthresholds and number of threads)
-- [ ] 27.4.21
+- [x] 27.4.21
     - [x] Sketch the Two-Phase algorithm on paper
     - [x] Add to each variant a short description
-    - [ ] Fix 2nd Phase: gives different results for different number of threads
+    - [x] Fix 2nd Phase: gives different results for different number of threads => unfixable, algorithm not usable
+
+- [ ]  4.5.21
+    - [x] Fix "old" Snake-on-GPU => forked, fixed and created pull request
+        Original message:
+
+        While I am not familiar with his domain, the output results (#accepted) vary when changing the CUDA block size (#threads in a block) in https://github.com/CMU-SAFARI/SneakySnake/tree/master/Snake-on-GPU.
+
+        It doesn’t make sense, so I think the issue is
+
+        //int Number_of_blocks_inside_each_kernel = ceil(NumReads / Concurrent_threads_In_Block);
+
+        int Number_of_blocks_inside_each_kernel = (NumReads + Concurrent_threads_In_Block - 1) / Concurrent_threads_In_Block;
+
+        The paper has been published, but I feel I should point it out privately and conscientiously. If I am not right about the change, please let your student explain that the #accepted change with the block size.
+
+    - [x] Focus on shared memory
+        - Should read or ref be loaded into shared memory? -> If any, then probably read for really long sequences, ~10K
+    - [ ] Support KMerSize -> split read into blocks and add results together
+    - [ ] Support variable read length

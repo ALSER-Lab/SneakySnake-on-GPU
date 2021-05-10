@@ -34,6 +34,11 @@
       tsenti@student.ethz.ch
   Date:
   February 18th, 2021
+
+  Variant description:
+    This variant of the Snake-On-GPU is similar to Snake-On-GPU-long-read,
+    but we load as much of the reference into shared memory as we can and read it from there.
+    If we want to acces part of the reference that isn't in shared memory, we load it from main memory.
 */
 
 #include <stddef.h>
@@ -157,9 +162,6 @@ __device__ void printACGT(uint number)
     printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(number));
 }
 
-#define LOAD_NEW_PAGES 0 //1 load new pages into shared memory
-#define CHECK_PAGES 1 //1 enables check for out of bounds
-
 //the pointers Dev_RefSeq, Dev_RefSeq point to the memory location where all reads (NumReads) are stored in respectively Number_of_Uints_inside_each_read uint blocks, the corresponding results
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
@@ -180,9 +182,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
     int end = Number_of_Uints_inside_each_read * (blockIdx.x+1);//where the next read will start (just after this read ends)
 
     //Shared memory
-    int pageSize = (maxSharedMemory - blockDim.x - 2) / 2; //Each page consists of pageSize read uints, pageSize reference uints, one uint per thread to signal a new and an escapeLength uint
-    //int pageSize = 4;
-    int page = 0; //We use this to load "pages"/blocks of memory into shared memory
+    int pageSize = (maxSharedMemory - 2); //Size of usable shared memory for caching
 
     extern __shared__ uint shared[];//shared memory which should hold both read and reference
     //copy first page of data into shared memory
@@ -193,16 +193,14 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 
     if(threadIdx.x == blockDim.x - 1)
         copyLengthPerThread += totalCopyLength % blockDim.x;
-    memcpy(&shared[copyStart], &Dev_ReadSeq[copyStart + Number_of_Uints_inside_each_read * blockIdx.x], copyLengthPerThread * sizeof(uint));
-    memcpy(&shared[pageSize + copyStart], &Dev_RefSeq[copyStart + Number_of_Uints_inside_each_read * blockIdx.x], copyLengthPerThread * sizeof(uint));
+    //Load reference into shared memory
+    memcpy(&shared[copyStart], &Dev_RefSeq[copyStart + Number_of_Uints_inside_each_read * blockIdx.x], copyLengthPerThread * sizeof(uint));
 
     //sets escapeLength inside shared_memory 
     uint* escapeLength = shared + maxSharedMemory - 1;//used for communication between threads to find next checkpoint, should always indicate longest escapesegment length 
     if (threadIdx.x == 0)
 	    *escapeLength = 0;
-
-    shared[maxSharedMemory - 2 - threadIdx.x] = 0; //Flag used to tell when to copy a new page into shared memory
-    __syncthreads();    
+    __syncthreads();
 
 
 #if PRINT
@@ -250,44 +248,15 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
                 if (start + position == end)
 			        break;
 
-#if LOAD_NEW_PAGES
-                uint sum = 0;
-                for(int i = 0; i < blockDim.x; i++)
-                    sum += shared[maxSharedMemory - 2 - i];
-
-                if(sum == blockDim.x) {
-                    //printf("Copy new page to shared memory!\n");
-                    page++; //Increment page
-                
-                    //Copy new page
-                    int totalCopyLength = min(max(0, Number_of_Uints_inside_each_read - page * pageSize), pageSize);
-                    int copyLengthPerThread = totalCopyLength / blockDim.x;
-                    int copyStart = copyLengthPerThread * threadIdx.x;
-                    if(copyLengthPerThread != 0) {
-                        if(threadIdx.x == blockDim.x - 1) {
-                            copyLengthPerThread += totalCopyLength % blockDim.x;
-                        }
-                        //printf("%d %d %d %d %d\n", Number_of_Uints_inside_each_read, page, pageSize, Number_of_Uints_inside_each_read - page * pageSize, copyLengthPerThread);
-                        memcpy(&shared[copyStart], &Dev_ReadSeq[copyStart + page * pageSize + Number_of_Uints_inside_each_read * blockIdx.x], copyLengthPerThread * sizeof(uint));
-                        memcpy(&shared[pageSize + copyStart], &Dev_RefSeq[copyStart + page * pageSize + Number_of_Uints_inside_each_read * blockIdx.x], copyLengthPerThread * sizeof(uint));
-                    }
-                    shared[maxSharedMemory - 2 - threadIdx.x] = 0; //Reset flag
-                    __syncthreads();
-                }
-#endif
-
 		        uint ReadTmp;
 		        uint RefTmp;
 		        uint ReadTmpHelp;
                 //Check if the index is inside the current page
-                if(position >= page * pageSize && position < (page + 1) * pageSize || !CHECK_PAGES) {
-                    int sharedRefIndex = pageSize - page * pageSize + position;
-                    RefTmp = shared[sharedRefIndex];
+                if(position < pageSize && position >= 0) {
+                    RefTmp = shared[position];
                 }
-                else if(CHECK_PAGES) {
+                else {
                     //printf("Thread %d Read from main memory: %d\n", threadIdx.x, position);
-                    if(position >= page * pageSize && LOAD_NEW_PAGES)
-                        shared[maxSharedMemory - 2 - threadIdx.x] = 1; //To signal that we read from main memory and not from shared memory
                     RefTmp = Dev_RefSeq[start + position];
                 }
                 //RefTmp = Dev_RefSeq[start + position];
@@ -296,25 +265,13 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 			        if (RefPos >= end)
 				        ReadTmp = 0xffffffff;
 			        else {
-                        if((RefPos - start) >= page * pageSize && (RefPos - start) < (page + 1) * pageSize || !CHECK_PAGES) {
-                            int sharedReadIndex = - page * pageSize + (RefPos - start);
-                            ReadTmp = shared[sharedReadIndex];
-                        }
-                        else if(CHECK_PAGES) {
-				            ReadTmp = Dev_ReadSeq[RefPos];
-                        }
+                        ReadTmp = Dev_ReadSeq[RefPos];
                     }
 
 			        if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
 			            ReadTmpHelp = 0xffffffff;
 			        else {
-                        if((RefPos + 1 - start) >= page * pageSize && (RefPos + 1 - start) < (page + 1) * pageSize || !CHECK_PAGES) {
-                            int sharedReadIndex = - page * pageSize + (RefPos + 1 - start);
-                            ReadTmpHelp = shared[sharedReadIndex];
-                        }
-                        else if(CHECK_PAGES) {
-				            ReadTmpHelp = Dev_ReadSeq[RefPos + 1];
-                        }
+				        ReadTmpHelp = Dev_ReadSeq[RefPos + 1];
                     }
 
 			        ReadTmp = ReadTmp << bpBits * (absRow % bpInUint);
@@ -323,25 +280,13 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 			        if (RefPos < start)
 				        ReadTmp = 0xffffffff;
                     else {
-                        if((RefPos - start) >= page * pageSize && (RefPos - start) < (page + 1) * pageSize || !CHECK_PAGES) {
-                            int sharedReadIndex = - page * pageSize + (RefPos - start);
-                            ReadTmp = shared[sharedReadIndex];
-                        }
-                        else if(CHECK_PAGES) {
-                            ReadTmp = Dev_ReadSeq[RefPos];
-                        }
+                        ReadTmp = Dev_ReadSeq[RefPos];
                     }
 			
 			        if (RefPos-1 < start)//outside bounds, thus 1111 will be used to not have an accidental match
 			            ReadTmpHelp = 0xffffffff;
                         else {
-                            if((RefPos - 1 - start) >= page * pageSize && (RefPos - 1 - start) < (page + 1) * pageSize || !CHECK_PAGES) {
-                                int sharedReadIndex = - page * pageSize + (RefPos - 1 - start);
-                                ReadTmpHelp = shared[sharedReadIndex];
-                            }
-                            else if(CHECK_PAGES) {
-                                ReadTmpHelp = Dev_ReadSeq[RefPos - 1];
-                            }
+                            ReadTmpHelp = Dev_ReadSeq[RefPos - 1];
                         }
 
 			        ReadTmp = ReadTmp >> bpBits * (absRow % bpInUint);
@@ -616,7 +561,7 @@ int main(int argc, const char * const argv[]) {
     free(RefSeq);//no longer needed since memory read/reference data is already copied to gpu
     
     //call gpu kernel to verify read/ref sequences
-    int sharedMemoryPerBlock = 2 * Number_of_Uints_inside_each_read * sizeof(uint) + sizeof(uint);
+    int sharedMemoryPerBlock = Number_of_Uints_inside_each_read * sizeof(uint) + sizeof(uint);
     printf("Required shared memory per Block: %d bytes\nShared memory total: %d bytes\n", sharedMemoryPerBlock, NumReads * sharedMemoryPerBlock);
 
     cudaEventRecord(start);//"start clock"
@@ -624,7 +569,7 @@ int main(int argc, const char * const argv[]) {
     if(sharedMemoryPerBlock > deviceProps.sharedMemPerMultiprocessor) {
         printf("Required shared memory is more than %d\n", deviceProps.sharedMemPerMultiprocessor);
     }
-    int maxSharedMemory = 65536 / 2; //deviceProps.sharedMemPerMultiprocessor;
+    int maxSharedMemory = min(65536 / 2, sharedMemoryPerBlock);
     cudaFuncSetAttribute(SneakySnake, cudaFuncAttributeMaxDynamicSharedMemorySize, maxSharedMemory);
     SneakySnake<<<NumReads, Concurrent_threads_In_Read, maxSharedMemory>>>(Dev_ReadSeq, Dev_RefSeq, ReadLength, Dev_Results, singNetRout, ErrorThreshold, maxSharedMemory / sizeof(uint));
 
