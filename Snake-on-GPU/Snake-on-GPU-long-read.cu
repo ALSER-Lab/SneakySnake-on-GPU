@@ -34,15 +34,6 @@
       tsenti@student.ethz.ch
   Date:
   February 18th, 2021
-
-
-  Variant description:
-    This variant of the Snake-On-GPU is almost the same as Snake-On-GPU-long-read.
-    The only difference is, that instead of reading the read and reference directly from main memory, 
-    we first load it into shared memory and access it from there. If we cannot load eveerything into 
-    shared memory, we load as much as we can and if we access something that isn't in shared memory,
-    we read it from main memory. 
-    => We use shared memory as an additional cache for the read and reference.
 */
 
 #include <stddef.h>
@@ -63,7 +54,7 @@
 #define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1

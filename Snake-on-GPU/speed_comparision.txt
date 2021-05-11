@@ -1,11 +1,11 @@
 NumThreads 32, error threshold 20% of length
                                                 ERR240727_1_E2_30000Pairs.txt   ERR240727_1_E40_30000Pairs.txt  LongSequences_10K_PBSIM_10Pairs.txt LongSequences_100K_PBSIM_10Pairs.txt
-Snake-on-GPU-long-read                          2.8 ms                          4.9 ms                          88 ms                               7.6 s
-Snake-on-GPU-long-read-shared-memory-ref        3 ms          +7%               5.3 ms          +8%             91 ms           +3%                 7.8 s   +2%
-Snake-on-GPU-long-read-shared-memory-read       3.3 ms        +17%              5.8 ms          +18%            72 ms           -18%                7.5 s   -1.3%
+Snake-on-GPU-long-read                          2.76 ms                         4.38 ms                         88 ms                               7.6 s
+Snake-on-GPU-long-read-shared-memory-ref        3.03 ms                         4.80 ms                         92 ms                               7.8 s
+Snake-on-GPU-long-read-shared-memory-read       3.32 ms                         5.31 ms                         77 ms                               7.8 s
 
 NumThreads 32, error threshold 10% of length
                                                 ERR240727_1_E2_30000Pairs.txt   ERR240727_1_E40_30000Pairs.txt  LongSequences_10K_PBSIM_10Pairs.txt LongSequences_100K_PBSIM_10Pairs.txt
-Snake-on-GPU-long-read                          2 ms                            3.7 ms                          54 ms                               4 s
-Snake-on-GPU-long-read-shared-memory-ref        2.3 ms        +15%              3.8 ms          +3%             57 ms           +6%                 4.1 s   +3%
-Snake-on-GPU-long-read-shared-memory-read       2.4 ms        +20%              4 ms            +8%             46 ms           -15%                3.8 s   -5%
+Snake-on-GPU-long-read                          1.5 ms                          1.62 ms                         37.4 ms                             3.7 s
+Snake-on-GPU-long-read-shared-memory-ref        1.79 ms                         1.86 ms                         50 ms                               3.7 s
+Snake-on-GPU-long-read-shared-memory-read       1.84 ms                         1.88 ms                         34 ms                               3.6 s
