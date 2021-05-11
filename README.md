@@ -39,5 +39,5 @@ Todo:
 
     - [x] Focus on shared memory
         - Should read or ref be loaded into shared memory? -> If any, then probably read for really long sequences, ~10K
-    - [ ] Support KMerSize -> split read into blocks and add results together
+    - [x] Support KMerSize -> split read into blocks and add results together
     - [ ] Support variable read length
