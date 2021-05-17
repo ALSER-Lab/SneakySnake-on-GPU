@@ -328,7 +328,12 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 #endif
         //localCounterMax -> zeroes since last checkpoint
         checkpoint += localCounterMax;
-        checkpoints[numCheckpoints++ * blockDim.x + threadIdx.x] = checkpoint;
+        //printf("local: %d\n", localCounterMax);
+
+        //Only store the checkpoint if it is after 01
+        //if(numCheckpoints == 0 || checkpoints[(numCheckpoints - 1) * blockDim.x + threadIdx.x] != checkpoint - 1) 
+        if(localCounterMax > 0) // || numCheckpoints == 0)
+            checkpoints[numCheckpoints++ * blockDim.x + threadIdx.x] = checkpoint;
 
         checkpoint++; //+1 since the element in the vertical routing track does not need to match
         localCounterMax = 0;

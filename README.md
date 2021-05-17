@@ -39,5 +39,14 @@ Todo:
 
     - [x] Focus on shared memory
         - Should read or ref be loaded into shared memory? -> If any, then probably read for really long sequences, ~10K
-    - [x] Support KMerSize -> split read into blocks and add results together
+    - [x] Support KMerSize -> split read into blocks and add results together -> fix blocklength calculation, verify results
     - [ ] Support variable read length
+
+- [ ] 11.5.21
+    - [x] Nsight Visual Profiler & nvprof
+        - [x] Check cache usage / shared memory usage / occupancy
+        - [x] Load both into shared memory
+    
+    - [x] Check Juan's two phase method
+
+    - [ ] Check KMER implementation

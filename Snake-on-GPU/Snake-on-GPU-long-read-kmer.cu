@@ -466,7 +466,7 @@ int main(int argc, const char * const argv[]) {
         printf("WARNING: kMerSize is greater or equal to ReadLength, kMers are disabled!\n");
         kMerSize = ReadLength;
     }
-    else if(kMerSize % 4 != 0) {
+    else if(kMerSize % 8 != 0) { //32bits -> uint, 4 bits per BP -> 8 bp per uint, Needs to be aligned with uint
         printf("WARNING: kMerSize must be a multiple of 8, rounding down to nearest multiple of 8\n");
 
         kMerSize -= kMerSize % 8;
@@ -547,7 +547,7 @@ int main(int argc, const char * const argv[]) {
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
     cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint), cudaMemcpyHostToDevice);
     cudaMemcpyAsync(Dev_RefSeq, RefSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint), cudaMemcpyHostToDevice);
- 
+
     cudaDeviceSynchronize();
 
     free(ReadSeq);
@@ -579,7 +579,7 @@ int main(int argc, const char * const argv[]) {
                 if(finalResults[i] <= ErrorThreshold) {
                     printf("added to next block readindex %d\n", ReadIndex);
                     //Add it to the next block
-                    BlockLength[num_reads_to_process] = min(ReadIndex + kMerSize, ReadLength - ReadIndex); //Setup length of block
+                    BlockLength[num_reads_to_process] = min(ReadIndex + kMerSize, ReadLength - ReadIndex); //Setup length of block //Might be wrong
                     StartIndex[num_reads_to_process] = i * Number_of_Uints_inside_each_read + ReadIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];
                     originalIndex[num_reads_to_process] = i; //Save the index so we can update the correct result
