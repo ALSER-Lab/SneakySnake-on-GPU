@@ -496,20 +496,20 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
 }
 
 int main(int argc, const char * const argv[]) {
-    if (argc != 7) {
-        printf("Incorrect arguments..\n./Snake-on-GPU-long-read [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshld] [ThreadsPerRead] [kMerSizeInPercent]\n");
+    if (argc != 6) {
+        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent]\n");
         exit(-1);
     }
     
-    int ReadLength = atoi(argv[1]);//Length of reads measured in base pairs, at the same time this is also the length of a potential reference sequences that could match
-    int NumReads = atoi(argv[3]); // Number of read/ref combinations
-    const char * const filename = argv[2]; //filename of file with read and ref combinations
-    int ErrorThreshold = atoi(argv[4]);
-    int Concurrent_threads_In_Read = atoi(argv[5]); 
+    //int ReadLength = atoi(argv[1]);//Length of reads measured in base pairs, at the same time this is also the length of a potential reference sequences that could match
+    int NumReads = atoi(argv[2]); // Number of read/ref combinations
+    const char * const filename = argv[1]; //filename of file with read and ref combinations
+    int ErrorThreshold = atoi(argv[3]);
+    int Concurrent_threads_In_Read = atoi(argv[4]); 
     //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
     //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
-    int kMerSizeInPercent = atoi(argv[6]);
+    int kMerSizeInPercent = atoi(argv[5]);
     if(kMerSizeInPercent >= 100) {
         printf("WARNING: kMerSize is greater or equal to 100%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
@@ -518,9 +518,6 @@ int main(int argc, const char * const argv[]) {
         printf("WARNING: kMerSize is less or equal to 0%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
     }
-
-    if(ErrorThreshold > ReadLength / 5)
-        printf("WARNING: ErrorThreshold is larger than 20%% of the readlength!\n");
 
     //get number of CUDA devices (GPUs)
     int device_count;
@@ -656,7 +653,7 @@ int main(int argc, const char * const argv[]) {
 
                     kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
 
-                    BlockLength[num_reads_to_process] = min(kMerSize, ReadLength - kMerIndex * kMerSize + 1); //Setup length of block //Might be wrong
+                    BlockLength[num_reads_to_process] = min(kMerSize, ReadBPLengths[i] - kMerIndex * kMerSize + 1); //Setup length of block //Might be wrong
 
                     StartIndex[num_reads_to_process] = ReadUintOffsets[i] + kMerSize * kMerIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];
@@ -723,7 +720,7 @@ int main(int argc, const char * const argv[]) {
     	fprintf(fSNR, "SNR Graph of block %d \n", block);
 
         fprintf(fSNR, "                ");
-        for (int n = 0; n < ReadLength; n++) {
+        for (int n = 0; n < ReadBPLengths[block]; n++) {
 			if (n%10==0)
             fprintf(fSNR, "_%-9d",n);
 		}

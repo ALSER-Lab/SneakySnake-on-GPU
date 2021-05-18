@@ -54,4 +54,9 @@ Todo:
 
     - [x] Correct SNR implementation for reprocessed blocks
 
-    - [ ] Support variable read length -> somewhat works, but SNR needs some bug fixing
+    - [x] Support variable read length -> somewhat works, but SNR needs some bug fixing
+
+- [ ] 18.5.21
+    - [ ] Variable read length: mixed lengths still cause some trouble
+    - [ ] ErrorThreshold in percent?
+    - [ ] Commenting of code
