@@ -5,7 +5,7 @@ declare -a read_lengths=(100 100 17 39 100000 10000)
 declare -a error_thresholds=(10 10 5 7 20000 2000)
 declare -a num_reads=(30000 30000 1 2 10 10)
 
-gpu_path="./Snake-on-GPU-long-read"
+gpu_path="./Snake-on-GPU-long-read-kmer"
 cpu_path="../../SneakySnake/SneakySnake/main"
 
 arraylength=${#datasets[@]}
@@ -16,7 +16,7 @@ do
     
     set -- ${read_lengths[$i]} ${datasets[$i]}
 
-    gpu="${gpu_path} ${read_lengths[$i]} ${datasets[$i]} ${num_reads[$i]} ${error_thresholds} 32"
+    gpu="${gpu_path} ${read_lengths[$i]} ${datasets[$i]} ${num_reads[$i]} ${error_thresholds} 32 ${read_lengths[$i]}"
 
     cpu="${cpu_path} 2 ${read_lengths[$i]} ${read_lengths[$i]} ${read_lengths[$i]} ${datasets[$i]} ${num_reads[$i]} 16 ${error_thresholds}"
 

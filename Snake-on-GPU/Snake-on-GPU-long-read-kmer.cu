@@ -51,10 +51,10 @@
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
 #define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -161,7 +161,7 @@ __device__ void printACGT(uint number)
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults)
+__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint Original_Read_Length_In_Uints, uint* OriginalIndex, uint OriginalOffset)
 {
     //threadId.x, blockId.x, blockDim.x, gridDim.x
 #if PRINT
@@ -260,11 +260,11 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 		        xorComparison = ReadTmp ^ RefTmp;
 
 #if SNR //saving into SNR graph for later printing
-                uint slice_index = blockIdx.x * (Number_of_Uints_inside_each_read + 1) * (2*ErrThreshold+1);
-                uint row_index = (Number_of_Uints_inside_each_read + 1) * (row+ErrThreshold);
-                int position_index = position;
+                uint slice_index = OriginalIndex[blockIdx.x] * (Original_Read_Length_In_Uints + 1) * (2*ErrThreshold+1);
+                uint row_index = (Original_Read_Length_In_Uints + 1) * (row+ErrThreshold);
+                int position_index = OriginalOffset + position;
                 uint snr_index = slice_index + row_index + position_index;
-                if(position_index >= 0 && position_index <= Number_of_Uints_inside_each_read) {
+                if(position_index >= 0 && position_index <= Original_Read_Length_In_Uints) {
                     uint output = xorComparison;
                     if (start + position == end-1) {
                         output |= 0xCCCCCCCC & (0xFFFFFFFF >> (32 - __ffs(output)));
@@ -321,6 +321,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
         __syncthreads();
 #if PRINT
         printf("DEBUG %d,%d: Accumulated Errors so far: %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
+        printf("%d %d\n", start + checkpoint/bpInUint, end);
 #endif
         if (AccumulatedErrs > ErrThreshold) {
 #if PRINT
@@ -506,16 +507,19 @@ int main(int argc, const char * const argv[]) {
     uint* LastResults; //Previous results
     uint* StartIndex; //Index per Thread block where in memory it should start
     uint* BlockLength; //Length per Thread block
+    uint* OriginalIndex; //Stores the original index of the read when we reprocess a new block
     cudaHostAlloc ((uint**)&ReadIndices, NumReads * sizeof(uint), cudaHostAllocMapped);
     cudaHostAlloc((uint**)&Results, NumReads * sizeof(uint), cudaHostAllocMapped);
     cudaHostAlloc((uint**)&LastResults, NumReads * sizeof(uint), cudaHostAllocMapped);
     cudaHostAlloc((uint**)&StartIndex, NumReads * sizeof(uint), cudaHostAllocMapped);
     cudaHostAlloc((uint**)&BlockLength, NumReads * sizeof(uint), cudaHostAllocMapped);
+    cudaHostAlloc((uint**)&OriginalIndex, NumReads * sizeof(uint), cudaHostAllocMapped);
 
     for(uint i = 0; i < NumReads; i++) {
         BlockLength[i] = kMerSize;
-        StartIndex[i] = i * Number_of_Uints_inside_each_read; //Where each read starts
+        StartIndex[i] = i * Number_of_Uints_inside_each_read; // + kMerSize / 8; //Where each read starts
         LastResults[i] = 0; //Last results should be zero
+        OriginalIndex[i] = i;
     }
 #if PRINT
     printf("read/ref have been successfully read");
@@ -558,7 +562,7 @@ int main(int argc, const char * const argv[]) {
     //call gpu kernel to verify read/ref sequences
 
     //Process first block
-    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults);
+    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, Number_of_Uints_inside_each_read, OriginalIndex, 0);
 
     printf("Number_of_Uints_inside_each_read %d\n", Number_of_Uints_inside_each_read);
 
@@ -569,20 +573,22 @@ int main(int argc, const char * const argv[]) {
         for(int i = 0; i < NumReads; i++)
             finalResults[i] = Results[i];
 
-        uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
+        //uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
 
         for(int ReadIndex = kMerSize; ReadIndex < ReadLength; ReadIndex += kMerSize) {
             //Check if result is smaller than ErrorThreshold -> add it to the next block
             int num_reads_to_process = 0;
-            for(int i = 0; i < NumReads; i++) {
+            for(uint i = 0; i < NumReads; i++) {
                 printf("Read %d result %d\n", i, finalResults[i]);
-                if(finalResults[i] <= ErrorThreshold) {
-                    printf("added to next block readindex %d\n", ReadIndex);
+                if(finalResults[i] <= ErrorThreshold || !EARLY_EXIT) {
                     //Add it to the next block
-                    BlockLength[num_reads_to_process] = min(ReadIndex + kMerSize, ReadLength - ReadIndex); //Setup length of block //Might be wrong
+                    BlockLength[num_reads_to_process] = min(kMerSize, ReadLength - ReadIndex + 1); //Setup length of block //Might be wrong
                     StartIndex[num_reads_to_process] = i * Number_of_Uints_inside_each_read + ReadIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];
-                    originalIndex[num_reads_to_process] = i; //Save the index so we can update the correct result
+                    OriginalIndex[num_reads_to_process] = i; //Save the index so we can update the correct result
+
+                    printf("added to next block readindex %d\n", ReadIndex);
+                    printf("BlockLength: %d StartIndex %d LastResults: %d originalIndex %d\n", BlockLength[num_reads_to_process], StartIndex[num_reads_to_process], LastResults[num_reads_to_process], OriginalIndex[num_reads_to_process]);
 
                     num_reads_to_process += 1;
                 }
@@ -594,14 +600,14 @@ int main(int argc, const char * const argv[]) {
 
             printf("%d reads to reprocess\n", num_reads_to_process);
             //Process next block
-            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults);
+            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, Number_of_Uints_inside_each_read, OriginalIndex, ReadIndex / 8);
             cudaDeviceSynchronize();
 
             //Update results
             for(int i = 0; i < num_reads_to_process; i++) {
                 printf("Read %d new result %d\n", i, Results[i]);
-                printf("Original index %d\n", originalIndex[i]);
-                finalResults[originalIndex[i]] = Results[i]; //Update the result at the correct index
+                printf("Original index %d\n", OriginalIndex[i]);
+                finalResults[OriginalIndex[i]] = Results[i]; //Update the result at the correct index
             }
         }
 
@@ -614,7 +620,6 @@ int main(int argc, const char * const argv[]) {
             printf("%d %d\n", Results[i], finalResults[i]);
         }
         free(finalResults);
-        free(originalIndex);
     }
 
     //calculate the ellapsed time
@@ -630,6 +635,7 @@ int main(int argc, const char * const argv[]) {
     cudaFreeHost(ReadIndices);
     cudaFreeHost(StartIndex);
     cudaFreeHost(BlockLength);
+    cudaFreeHost(OriginalIndex);
     
     //writes the SNR Graph to a file if SNR = 1
 #if SNR //does it also work if the ErrThreshold is surpassed? Just zeros after that... SEGMENTATION FAULT PROBABLY OCCURS SOMEWHERE HERE!!!

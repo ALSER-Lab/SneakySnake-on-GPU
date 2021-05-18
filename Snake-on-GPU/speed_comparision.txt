@@ -13,75 +13,81 @@ Snake-on-GPU-long-read-shared-memory-read       1.84 ms                         
 Snake-on-GPU-long-read-shared-memory-both       1.88 ms                         2.08 ms                         31 ms                               4.1 s
 
 
-sudo nvprof --metrics ipc,sm_efficiency,stall_memory_dependency,achieved_occupancy
+sudo nvprof --metrics ipc,sm_efficiency,stall_memory_dependency,achieved_occupancy,inst_executed
 
-==16154== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 100 ../Datasets/ERR240727_1_E2_30000Pairs.txt 30000 20 32
-==16154== Profiling result:
-==16154== Metric result:
-Invocations                               Metric Name                        Metric Description         Min         Max         Avg
-Device "GeForce GTX 1060 6GB (0)"
-    Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, int, int)
-          1                                       ipc                              Executed IPC    2.951558    2.951558    2.951558
-          1                             sm_efficiency                   Multiprocessor Activity      99.59%      99.59%      99.59%
-          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      14.20%      14.20%      14.20%
-
-==17666== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 100 ../Datasets/ERR240727_1_E2_30000Pairs.txt 30000 20 32
-==17666== Profiling result:
-==17666== Metric result:
-Invocations                               Metric Name                        Metric Description         Min         Max         Avg
-Device "GeForce GTX 1060 6GB (0)"
-    Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, int, int)
-          1                                       ipc                              Executed IPC    2.950019    2.950019    2.950019
-          1                             sm_efficiency                   Multiprocessor Activity      99.67%      99.67%      99.67%
-          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      14.23%      14.23%      14.23%
-          1                        achieved_occupancy                        Achieved Occupancy    0.495867    0.495867    0.495867
-
-
-
-
-
-==17551== Profiling application: ./Snake-on-GPU-long-read 10000 ../Datasets/LongSequences_10K_PBSIM_10Pairs.txt 10 2000 32
-==17551== Profiling result:
-==17551== Metric result:
+==6190== Profiling application: ./Snake-on-GPU-long-read 100 ../Datasets/ERR240727_1_E2_30000Pairs.txt 30000 20 32
+==6190== Profiling result:
+==6190== Metric result:
 Invocations                               Metric Name                        Metric Description         Min         Max         Avg
 Device "GeForce GTX 1060 6GB (0)"
     Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, unsigned int*, int)
-          1                                       ipc                              Executed IPC    0.084731    0.084731    0.084731
-          1                             sm_efficiency                   Multiprocessor Activity      96.52%      96.52%      96.52%
-          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      52.65%      52.65%      52.65%
-          1                        achieved_occupancy                        Achieved Occupancy    0.015625    0.015625    0.015625
+          1                                       ipc                              Executed IPC    2.346178    2.346178    2.346178
+          1                             sm_efficiency                   Multiprocessor Activity      99.48%      99.48%      99.48%
+          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      38.66%      38.66%      38.66%
+          1                        achieved_occupancy                        Achieved Occupancy    0.495827    0.495827    0.495827
+          1                             inst_executed                     Instructions Executed   100233084   100233084   100233084
 
-==17573== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 10000 ../Datasets/LongSequences_10K_PBSIM_10Pairs.txt 10 2000 32
-==17573== Profiling result:
-==17573== Metric result:
+==6158== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 100 ../Datasets/ERR240727_1_E2_30000Pairs.txt 30000 20 32
+==6158== Profiling result:
+==6158== Metric result:
 Invocations                               Metric Name                        Metric Description         Min         Max         Avg
 Device "GeForce GTX 1060 6GB (0)"
     Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, int, int)
-          1                                       ipc                              Executed IPC    0.158315    0.158315    0.158315
-          1                             sm_efficiency                   Multiprocessor Activity      95.50%      95.50%      95.50%
+          1                                       ipc                              Executed IPC    2.949562    2.949562    2.949562
+          1                             sm_efficiency                   Multiprocessor Activity      99.66%      99.66%      99.66%
+          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      14.23%      14.23%      14.23%
+          1                        achieved_occupancy                        Achieved Occupancy    0.495845    0.495845    0.495845
+          1                             inst_executed                     Instructions Executed   160654781   160654781   160654781
+
+
+
+
+==6220== Profiling application: ./Snake-on-GPU-long-read 10000 ../Datasets/LongSequences_10K_PBSIM_10Pairs.txt 10 2000 32
+==6220== Profiling result:
+==6220== Metric result:
+Invocations                               Metric Name                        Metric Description         Min         Max         Avg
+Device "GeForce GTX 1060 6GB (0)"
+    Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, unsigned int*, int)
+          1                                       ipc                              Executed IPC    0.084543    0.084543    0.084543
+          1                             sm_efficiency                   Multiprocessor Activity      96.68%      96.68%      96.68%
+          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      52.76%      52.76%      52.76%
+          1                        achieved_occupancy                        Achieved Occupancy    0.015625    0.015625    0.015625
+          1                             inst_executed                     Instructions Executed   138049153   138049153   138049153
+
+==6240== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 10000 ../Datasets/LongSequences_10K_PBSIM_10Pairs.txt 10 2000 32
+==6240== Profiling result:
+==6240== Metric result:
+Invocations                               Metric Name                        Metric Description         Min         Max         Avg
+Device "GeForce GTX 1060 6GB (0)"
+    Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, int, int)
+          1                                       ipc                              Executed IPC    0.158325    0.158325    0.158325
+          1                             sm_efficiency                   Multiprocessor Activity      95.47%      95.47%      95.47%
           1                   stall_memory_dependency        Issue Stall Reasons (Data Request)       0.87%       0.87%       0.87%
           1                        achieved_occupancy                        Achieved Occupancy    0.015625    0.015625    0.015625
+          1                             inst_executed                     Instructions Executed   212955407   212955407   212955407
 
 
 
 
 
-==17470== Profiling application: ./Snake-on-GPU-long-read 100000 ../Datasets/LongSequences_100K_PBSIM_10Pairs.txt 10 20000 32
-==17470== Profiling result:
-==17470== Metric result:
+==6273== Profiling application: ./Snake-on-GPU-long-read 100000 ../Datasets/LongSequences_100K_PBSIM_10Pairs.txt 10 20000 32
+==6273== Profiling result:
+==6273== Metric result:
 Invocations                               Metric Name                        Metric Description         Min         Max         Avg
 Device "GeForce GTX 1060 6GB (0)"
     Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, unsigned int*, int)
-          1                                       ipc                              Executed IPC    0.084065    0.084065    0.084065
-          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      53.33%      53.33%      53.33%
+          1                                       ipc                              Executed IPC    0.084131    0.084131    0.084131
+          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      53.29%      53.29%      53.29%
           1                        achieved_occupancy                        Achieved Occupancy    0.015625    0.015625    0.015625
+          1                             inst_executed                     Instructions Executed  1.1898e+10  1.1898e+10  1.1898e+10
 
-==17518== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 100000 ../Datasets/LongSequences_100K_PBSIM_10Pairs.txt 10 20000 32
-==17518== Profiling result:
-==17518== Metric result:
+==6419== Profiling application: ./Snake-on-GPU-long-read-shared-memory-both 100000 ../Datasets/LongSequences_100K_PBSIM_10Pairs.txt 10 20000 32
+==6419== Profiling result:
+==6419== Metric result:
 Invocations                               Metric Name                        Metric Description         Min         Max         Avg
 Device "GeForce GTX 1060 6GB (0)"
     Kernel: SneakySnake(unsigned int*, unsigned int*, int, unsigned int*, unsigned int*, int, int)
-          1                                       ipc                              Executed IPC    0.112768    0.112768    0.112768
-          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      30.55%      30.55%      30.55%
+          1                                       ipc                              Executed IPC    0.112810    0.112810    0.112810
+          1                   stall_memory_dependency        Issue Stall Reasons (Data Request)      30.52%      30.52%      30.52%
           1                        achieved_occupancy                        Achieved Occupancy    0.015625    0.015625    0.015625
+          1                             inst_executed                     Instructions Executed  1.8586e+10  1.8586e+10  1.8586e+10
