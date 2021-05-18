@@ -50,7 +50,7 @@
 //#define warp_size 32 //how many warps per streaming multiprocessor
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
-#define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
+#define PRINT 1 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
 #define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
@@ -161,7 +161,7 @@ __device__ void printACGT(uint number)
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint Original_Read_Length_In_Uints, uint* OriginalIndex, uint OriginalOffset)
+__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint* Original_Read_Lengths_In_BPs, uint* OriginalIndex, uint kMerOffsetInPercent)
 {
     //threadId.x, blockId.x, blockDim.x, gridDim.x
 #if PRINT
@@ -260,11 +260,16 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 		        xorComparison = ReadTmp ^ RefTmp;
 
 #if SNR //saving into SNR graph for later printing
-                uint slice_index = OriginalIndex[blockIdx.x] * (Original_Read_Length_In_Uints + 1) * (2*ErrThreshold+1);
-                uint row_index = (Original_Read_Length_In_Uints + 1) * (row+ErrThreshold);
+                uint originalIndex = OriginalIndex[blockIdx.x];
+                uint original_Read_Length_In_Uints = Original_Read_Lengths_In_BPs[originalIndex]/bpInUint + (Original_Read_Lengths_In_BPs[originalIndex] % bpInUint != 0);
+                uint slice_index = originalIndex * original_Read_Length_In_Uints * (2*ErrThreshold+1);
+                uint row_index = original_Read_Length_In_Uints * (row+ErrThreshold);
+
+                uint OriginalOffset = original_Read_Length_In_Uints * kMerOffsetInPercent / 100;
+
                 int position_index = OriginalOffset + position;
                 uint snr_index = slice_index + row_index + position_index;
-                if(position_index >= 0 && position_index <= Original_Read_Length_In_Uints) {
+                if(position_index >= 0 && position_index <= original_Read_Length_In_Uints) {
                     uint output = xorComparison;
                     if (start + position == end-1) {
                         output |= 0xCCCCCCCC & (0xFFFFFFFF >> (32 - __ffs(output)));
@@ -367,9 +372,49 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     return false;
 }
 
+//Reads the file and determines the lengths of the reads in bps and the required offsets in uints used when accessing the read
+//Returns true if an error occures
+bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int NumReads, const char * const filename) {
+    FILE * fp;
+    char * line = NULL;
+    size_t len = 0;
+    uint readLength;
+
+    //try to open file
+    fp = fopen(filename, "r");
+    if (!fp){
+        printf("Sorry, the file does not exist or you do not have access permission\n");
+        exit(-1);
+    }
+    for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
+        getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
+        
+        char* tabPtr = strchr(line, '\t');
+        if(tabPtr == NULL) { //Dumb check for missing tab -> more thorough checks done when actually reading the file 
+            printf("ERROR in read/ref-Pair %d: Tab not found! Read and Reference must be seperated by tab\n", this_read + 1);
+            return true;
+        }
+
+        //Calculate the read length
+        readLength = tabPtr - line;
+
+        //Store length
+        ReadBPLengths[this_read] = readLength;
+        //Store the offset to this read
+        if(this_read == 0)
+            ReadUintOffsets[this_read] = 0;
+        else
+            ReadUintOffsets[this_read] = readLength/bpInUint + (readLength % bpInUint != 0) + ReadUintOffsets[this_read - 1];
+    }
+
+    ReadUintOffsets[NumReads] = readLength/bpInUint + (readLength % bpInUint != 0) + ReadUintOffsets[NumReads - 1]; //Store offset of the end
+
+    return false;
+}
+
 //this implementation uses 4 bits to encode a single character => allows for more information than just ACTG, for example N (unknown base pair)
-//ReadLength measures the length of the read in basepairs
-bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, const char * const filename){
+//Returns true if an error occures
+bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLengths, uint* ReadUintOffsets, const char * const filename){
     FILE * fp;
     char * line = NULL;
     size_t len = 0;
@@ -382,9 +427,11 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
 	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
-	    if(checkLine(line, len, ReadLength, this_read + 1))
+	    
+        uint ReadLength = ReadBPLengths[this_read];
+        if(checkLine(line, len, ReadLength, this_read + 1))
             return true;
-        int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
+        int read_offset = ReadUintOffsets[this_read]; //offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
 	    //encoded as: AC ... = 0000 0010 within one uint. Basically BigEndian on word/array level. Thus the second uint stores bases 9-16
         //This encoding allows the use of clz operation
 	    p = strtok(line, "\t");//breaks line using the delimiter "\t", returns pointer to first element (read)
@@ -450,7 +497,7 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
 
 int main(int argc, const char * const argv[]) {
     if (argc != 7) {
-        printf("Incorrect arguments..\n./Snake-on-GPU-long-read [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshld] [ThreadsPerRead] [kMerSize]\n");
+        printf("Incorrect arguments..\n./Snake-on-GPU-long-read [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshld] [ThreadsPerRead] [kMerSizeInPercent]\n");
         exit(-1);
     }
     
@@ -462,15 +509,14 @@ int main(int argc, const char * const argv[]) {
     //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
     //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
-    int kMerSize = atoi(argv[6]);
-    if(kMerSize >= ReadLength) {
-        printf("WARNING: kMerSize is greater or equal to ReadLength, kMers are disabled!\n");
-        kMerSize = ReadLength;
+    int kMerSizeInPercent = atoi(argv[6]);
+    if(kMerSizeInPercent >= 100) {
+        printf("WARNING: kMerSize is greater or equal to 100%, kMers are disabled!\n");
+        kMerSizeInPercent = 100;
     }
-    else if(kMerSize % 8 != 0) { //32bits -> uint, 4 bits per BP -> 8 bp per uint, Needs to be aligned with uint
-        printf("WARNING: kMerSize must be a multiple of 8, rounding down to nearest multiple of 8\n");
-
-        kMerSize -= kMerSize % 8;
+    else if(kMerSizeInPercent <= 0) {
+        printf("WARNING: kMerSize is less or equal to 0%, kMers are disabled!\n");
+        kMerSizeInPercent = 100;
     }
 
     if(ErrorThreshold > ReadLength / 5)
@@ -488,17 +534,35 @@ int main(int argc, const char * const argv[]) {
     int devID = 0;
     cudaCheckError(cudaSetDevice(devID), "Couldn't set device!");
 
+
+    //Determine the lengths and offset required
+    //uint* ReadBPLengths = (uint*) calloc(NumReads, sizeof(uint));
+    uint* ReadBPLengths;
+    cudaHostAlloc ((uint**)&ReadBPLengths, NumReads * sizeof(uint), cudaHostAllocMapped);
+
+    uint* ReadUintOffsets = (uint*) calloc(NumReads + 1, sizeof(uint));
+
+    if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename))
+        return -1;
+
+    for(uint i = 0; i < NumReads; i++) {
+        printf("Read at offset %d with length %d\n", ReadUintOffsets[i], ReadBPLengths[i]);
+    }
+
     //print selected device with its properties
     cudaDeviceProp deviceProps; //struct with properties of CUDA device
     cudaCheckError(cudaGetDeviceProperties(&deviceProps, devID), "Couldn't get Device Properties");
     printf("GPU Device %d: \"%s\" with compute capability %d.%d\n\n", devID, deviceProps.name, deviceProps.major, deviceProps.minor);
     //memory allocation inside the host
-    size_t Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0); //ceiling operation to count number of 32 bit blocks that must be used to store a read/reference
-    uint* ReadSeq = (uint*) calloc(NumReads * Number_of_Uints_inside_each_read, sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
-    uint* RefSeq = (uint*) calloc(NumReads * Number_of_Uints_inside_each_read, sizeof(uint));
+
+    size_t Number_of_total_Uints = ReadUintOffsets[NumReads];
+    printf("Total uints required: %d\n", Number_of_total_Uints);
+
+    uint* ReadSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
+    uint* RefSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));
  
     //read from file into host both the sequences and the references
-    if(readSequences(ReadSeq, RefSeq, NumReads, ReadLength, filename))
+    if(readSequences(ReadSeq, RefSeq, NumReads, ReadBPLengths, ReadUintOffsets, filename))
         return -1;
 
     //Memory directly visible from host and device -> mapped
@@ -516,10 +580,18 @@ int main(int argc, const char * const argv[]) {
     cudaHostAlloc((uint**)&OriginalIndex, NumReads * sizeof(uint), cudaHostAllocMapped);
 
     for(uint i = 0; i < NumReads; i++) {
-        BlockLength[i] = kMerSize;
-        StartIndex[i] = i * Number_of_Uints_inside_each_read; // + kMerSize / 8; //Where each read starts
+        if(kMerSizeInPercent == 100)
+            BlockLength[i] = ReadBPLengths[i];
+        else {
+            uint kMerSize = ReadBPLengths[i] * kMerSizeInPercent / 100;
+            kMerSize = kMerSize - kMerSize % 8;
+            BlockLength[i] = kMerSize;
+        }
+        StartIndex[i] = ReadUintOffsets[i]; // + kMerSize / 8; //Where each read starts
         LastResults[i] = 0; //Last results should be zero
         OriginalIndex[i] = i;
+
+        printf("BlockLength %d StartIndex %d OriginalIndex %d\n", BlockLength[i], StartIndex[i], OriginalIndex[i]);
     }
 #if PRINT
     printf("read/ref have been successfully read");
@@ -529,12 +601,12 @@ int main(int argc, const char * const argv[]) {
     uint* Dev_ReadSeq;
     uint* Dev_RefSeq;
     
-    cudaMalloc((uint**)&Dev_ReadSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint)); //second argument measures in bytes, thus multiplied by sizeof(uint)
-    cudaMalloc((uint**)&Dev_RefSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint)); //allocates just as much memory as on the host
+    cudaMalloc((uint**)&Dev_ReadSeq, Number_of_total_Uints * sizeof(uint)); //second argument measures in bytes, thus multiplied by sizeof(uint)
+    cudaMalloc((uint**)&Dev_RefSeq, Number_of_total_Uints * sizeof(uint)); //allocates just as much memory as on the host
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
     uint* singNetRout;
 #if SNR
-    int snr_ints = NumReads * (Number_of_Uints_inside_each_read + 1) * (2 * ErrorThreshold + 1);
+    int snr_ints = Number_of_total_Uints * (2 * ErrorThreshold + 1);
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
     cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
 #endif 
@@ -549,8 +621,8 @@ int main(int argc, const char * const argv[]) {
     cudaEventCreate(&stop);
     
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
-    cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint), cudaMemcpyHostToDevice);
-    cudaMemcpyAsync(Dev_RefSeq, RefSeq, NumReads * Number_of_Uints_inside_each_read * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpyAsync(Dev_RefSeq, RefSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
 
     cudaDeviceSynchronize();
 
@@ -562,11 +634,9 @@ int main(int argc, const char * const argv[]) {
     //call gpu kernel to verify read/ref sequences
 
     //Process first block
-    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, Number_of_Uints_inside_each_read, OriginalIndex, 0);
+    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0);
 
-    printf("Number_of_Uints_inside_each_read %d\n", Number_of_Uints_inside_each_read);
-
-    if(kMerSize < ReadLength) {
+    if(kMerSizeInPercent != 100) {
         cudaDeviceSynchronize();
         //Process next blocks
         uint* finalResults = (uint*) malloc(NumReads * sizeof(uint)); //Results which we update each time we process a new block
@@ -575,19 +645,24 @@ int main(int argc, const char * const argv[]) {
 
         //uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
 
-        for(int ReadIndex = kMerSize; ReadIndex < ReadLength; ReadIndex += kMerSize) {
+        for(int kMerIndex = 1; kMerIndex * kMerSizeInPercent < 100; kMerIndex++) {
             //Check if result is smaller than ErrorThreshold -> add it to the next block
             int num_reads_to_process = 0;
             for(uint i = 0; i < NumReads; i++) {
                 printf("Read %d result %d\n", i, finalResults[i]);
                 if(finalResults[i] <= ErrorThreshold || !EARLY_EXIT) {
                     //Add it to the next block
-                    BlockLength[num_reads_to_process] = min(kMerSize, ReadLength - ReadIndex + 1); //Setup length of block //Might be wrong
-                    StartIndex[num_reads_to_process] = i * Number_of_Uints_inside_each_read + ReadIndex / 8;
+                    uint kMerSize = ReadBPLengths[i] * kMerSizeInPercent / 100;
+
+                    kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
+
+                    BlockLength[num_reads_to_process] = min(kMerSize, ReadLength - kMerIndex * kMerSize + 1); //Setup length of block //Might be wrong
+
+                    StartIndex[num_reads_to_process] = ReadUintOffsets[i] + kMerSize * kMerIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];
                     OriginalIndex[num_reads_to_process] = i; //Save the index so we can update the correct result
 
-                    printf("added to next block readindex %d\n", ReadIndex);
+                    printf("added to next block kmerindex %d\n", kMerIndex);
                     printf("BlockLength: %d StartIndex %d LastResults: %d originalIndex %d\n", BlockLength[num_reads_to_process], StartIndex[num_reads_to_process], LastResults[num_reads_to_process], OriginalIndex[num_reads_to_process]);
 
                     num_reads_to_process += 1;
@@ -600,7 +675,7 @@ int main(int argc, const char * const argv[]) {
 
             printf("%d reads to reprocess\n", num_reads_to_process);
             //Process next block
-            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, Number_of_Uints_inside_each_read, OriginalIndex, ReadIndex / 8);
+            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent);
             cudaDeviceSynchronize();
 
             //Update results
@@ -655,8 +730,9 @@ int main(int argc, const char * const argv[]) {
         fprintf(fSNR, "\n");
     	for (int r = 0; r < 2*ErrorThreshold + 1; r++) { 
     	    fprintf(fSNR, "row %10d: ", r - ErrorThreshold);
-	        for (int pos = 0; pos < (Number_of_Uints_inside_each_read); pos++) {
-                int index = block * (Number_of_Uints_inside_each_read + 1) * (2*ErrorThreshold+1) + (Number_of_Uints_inside_each_read + 1) * r + pos;
+            int Number_of_Uints_in_read = ReadBPLengths[block]/bpInUint + (ReadBPLengths[block] % bpInUint != 0);
+	        for (int pos = 0; pos < (Number_of_Uints_in_read); pos++) {
+                int index = ReadUintOffsets[block] * (2*ErrorThreshold+1) + (Number_of_Uints_in_read) * r + pos;
                 int32_t data = singNetRoutHost[index];
 #if SNR_HEX
                 fprintf(fSNR, "%d %08X ", index, data);
@@ -671,6 +747,9 @@ int main(int argc, const char * const argv[]) {
     fclose(fSNR);
     free(singNetRoutHost);
 #endif
+    cudaFreeHost(ReadBPLengths);
+    free(ReadUintOffsets);
+
 
     //use threshold to determine the number of accepted reads
     int accepted = 0;

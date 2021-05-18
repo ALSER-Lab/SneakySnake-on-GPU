@@ -23,7 +23,7 @@ Todo:
     - [x] Add to each variant a short description
     - [x] Fix 2nd Phase: gives different results for different number of threads => unfixable, algorithm not usable
 
-- [ ]  4.5.21
+- [x]  4.5.21
     - [x] Fix "old" Snake-on-GPU => forked, fixed and created pull request
         Original message:
 
@@ -40,7 +40,6 @@ Todo:
     - [x] Focus on shared memory
         - Should read or ref be loaded into shared memory? -> If any, then probably read for really long sequences, ~10K
     - [x] Support KMerSize -> split read into blocks and add results together
-    - [ ] Support variable read length
 
 - [x] 11.5.21
     - [x] Nsight Visual Profiler & nvprof
@@ -54,3 +53,5 @@ Todo:
         - [x] verify results -> done for short39bp.txt
 
     - [x] Correct SNR implementation for reprocessed blocks
+
+    - [ ] Support variable read length -> somewhat works, but SNR needs some bug fixing
