@@ -169,12 +169,19 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 #endif
 
     int ReadLength = BlockLengths[blockIdx.x];
-    int Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0);
+    int Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0); //The length of this block/read
 
     int AccumulatedErrs = LastResults[blockIdx.x];//errors over whole read, set by all threads to avoid another synchronization and used to detect early finish of function
 
     int start = StartIndices[blockIdx.x];///where the read starts
     int end = start + Number_of_Uints_inside_each_read; //where the next read will start (just after this read ends)
+
+
+    uint originalIndex = OriginalIndex[blockIdx.x];
+    int original_Read_Length_In_Uints = (int) Original_Read_Lengths_In_BPs[originalIndex]/bpInUint + (Original_Read_Lengths_In_BPs[originalIndex] % bpInUint != 0); //Length of the complete read
+    int original_Read_Offsets = (int) OriginalOffsets[originalIndex]; //Where the complete read starts
+
+    printf("Block length %d Read length %d Original Start %d\n", Number_of_Uints_inside_each_read, original_Read_Length_In_Uints, original_Read_Offsets);
 
 #if PRINT
 	printf("DEBUG %d,%d: read/ref go from %d to %d \n", threadIdx.x, blockIdx.x, start, end);
@@ -230,12 +237,14 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 		        RefTmp = Dev_RefSeq[start + position];
                 int RefPos = start + position + row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
-			        if (RefPos >= end)
-				        ReadTmp = 0xffffffff;
+			        //if (RefPos >= end)
+                    if (RefPos >= original_Read_Offsets + original_Read_Length_In_Uints)
+                        ReadTmp = 0xffffffff;
 			        else
 				        ReadTmp = Dev_ReadSeq[RefPos];
 			
-			        if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
+			        //if (RefPos+1 >= end)//outside bounds, thus 1111 will be used to not have an accidental match
+                    if (RefPos+1 >= original_Read_Offsets + original_Read_Length_In_Uints)
 			            ReadTmpHelp = 0xffffffff;
 			        else
 			            ReadTmpHelp = Dev_ReadSeq[RefPos + 1];
@@ -243,12 +252,14 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 			        ReadTmp = ReadTmp << bpBits * (absRow % bpInUint);
 			        ReadTmp = ReadTmp | (ReadTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
 		        } else {//deletion/shift left
-			        if (RefPos < start)
+			        if (RefPos < original_Read_Offsets)
+                    //if (RefPos < start)
 				        ReadTmp = 0xffffffff;
 			        else
 				        ReadTmp = Dev_ReadSeq[RefPos];
 			
-			        if (RefPos-1 < start)//outside bounds, thus 1111 will be used to not have an accidental match
+			        if (RefPos-1 < original_Read_Offsets)//outside bounds, thus 1111 will be used to not have an accidental match
+                    //if (RefPos-1 < start)
 			            ReadTmpHelp = 0xffffffff;
 			        else
 			            ReadTmpHelp = Dev_ReadSeq[RefPos - 1];
@@ -260,9 +271,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 		        xorComparison = ReadTmp ^ RefTmp;
 
 #if SNR //saving into SNR graph for later printing
-                uint originalIndex = OriginalIndex[blockIdx.x];
-                uint original_Read_Length_In_Uints = Original_Read_Lengths_In_BPs[originalIndex]/bpInUint + (Original_Read_Lengths_In_BPs[originalIndex] % bpInUint != 0);
-                uint snrStart = OriginalOffsets[originalIndex]* (2*ErrThreshold+1); //Where the snr of this read starts in memory
+                uint snrStart = OriginalOffsets[originalIndex] * (2*ErrThreshold+1); //Where the snr of this read starts in memory
 
                 uint row_index = original_Read_Length_In_Uints * (row+ErrThreshold); //Where the current row starts in memory
 
@@ -272,7 +281,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 
                 uint snr_index = snrStart + row_index + position_index;
 
-                if(position_index >= 0 && position_index <= original_Read_Length_In_Uints) {
+                if(position_index >= 0 && position_index < original_Read_Length_In_Uints) {
                     uint output = xorComparison;
                     if (start + position == end-1) {
                         output |= 0xCCCCCCCC & (0xFFFFFFFF >> (32 - __ffs(output)));
@@ -401,13 +410,17 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
         //Calculate the read length
         readLength = tabPtr - line;
 
+        printf("ReadLength: %d\n", readLength);
+
         //Store length
         ReadBPLengths[this_read] = readLength;
         //Store the offset to this read
         if(this_read == 0)
             ReadUintOffsets[this_read] = 0;
         else
-            ReadUintOffsets[this_read] = readLength/bpInUint + (readLength % bpInUint != 0) + ReadUintOffsets[this_read - 1];
+            ReadUintOffsets[this_read] = ReadBPLengths[this_read - 1]/bpInUint + (ReadBPLengths[this_read - 1] % bpInUint != 0) + ReadUintOffsets[this_read - 1];
+        
+        printf("Offset: %d\n", ReadUintOffsets[this_read]);
     }
 
     ReadUintOffsets[NumReads] = readLength/bpInUint + (readLength % bpInUint != 0) + ReadUintOffsets[NumReads - 1]; //Store offset of the end
@@ -647,7 +660,7 @@ int main(int argc, const char * const argv[]) {
 
         //uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
 
-        for(int kMerIndex = 1; kMerIndex * kMerSizeInPercent < 100; kMerIndex++) {
+        for(int kMerIndex = 1; 100 - kMerIndex * kMerSizeInPercent >= kMerSizeInPercent; kMerIndex++) {
             //Check if result is smaller than ErrorThreshold -> add it to the next block
             int num_reads_to_process = 0;
             for(uint i = 0; i < NumReads; i++) {
@@ -658,7 +671,16 @@ int main(int argc, const char * const argv[]) {
 
                     kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
 
-                    BlockLength[num_reads_to_process] = min(kMerSize, ReadBPLengths[i] - kMerIndex * kMerSize + 1); //Setup length of block //Might be wrong
+                    uint blockLength = kMerSize;
+
+                    int remaining = ReadBPLengths[i] - (kMerIndex+1) * kMerSize;
+                    printf("Remaining after this kmer: %d\n", remaining);
+                    if(remaining < kMerSize && remaining > 0) {
+                        printf("Increased block length\n");
+                        blockLength += remaining;
+                    }
+
+                    BlockLength[num_reads_to_process] = blockLength; //Setup length of block //Might be wrong
 
                     StartIndex[num_reads_to_process] = ReadUintOffsets[i] + kMerSize * kMerIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];

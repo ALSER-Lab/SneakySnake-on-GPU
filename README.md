@@ -59,10 +59,11 @@ Todo:
 - [ ] 18.5.21
     - [x] Variable read length: Fixed SNR addressing
     - [ ] Compare kmer implementation to cpu implementation
-        - [ ] Continuous calculation of blocks: 
+        - [x] Continuous calculation of blocks: 
             At the moment we split the read into kmersize blocks and handle them as if they were completely seperate reads -> We put 1s where we shift outside of the read
             In the cpu this isn't the case, there the border between two adjacent blocks gets handled specially.
-            Should be an easy fix.
+            Should be an easy fix. More or less was...
+        - [ ] How does the cpu implementation handle remaining blocks? Round up?
         - [ ] Do they match?
 
 
