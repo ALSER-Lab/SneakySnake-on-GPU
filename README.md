@@ -57,6 +57,19 @@ Todo:
     - [x] Support variable read length -> somewhat works, but SNR needs some bug fixing
 
 - [ ] 18.5.21
-    - [ ] Variable read length: mixed lengths still cause some trouble
-    - [ ] ErrorThreshold in percent?
+    - [x] Variable read length: Fixed SNR addressing
+    - [ ] Compare kmer implementation to cpu implementation
+        - [ ] Continuous calculation of blocks: 
+            At the moment we split the read into kmersize blocks and handle them as if they were completely seperate reads -> We put 1s where we shift outside of the read
+            In the cpu this isn't the case, there the border between two adjacent blocks gets handled specially.
+            Should be an easy fix.
+        - [ ] Do they match?
+
+
+    - [ ] Speed comparison with CPU(Singlethreaded & Multithreaded), Local gpu and cluster
+        - 100, 10K, 100K, 2 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4
+        - Mixed
+
+    - [ ] Check nvvp optimization hints
+
     - [ ] Commenting of code

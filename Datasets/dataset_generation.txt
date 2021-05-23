@@ -1,0 +1,3 @@
+/home/alserm/PBSIM-PacBio-Simulator/src/pbsim --data-type CLR --depth 30 --prefix Long100K --length-max 100000 --length-min 100000 --model_qc /home/alserm/PBSIM-PacBio-Simulator/data/model_qc_clr --length-mean 100000 /home/alserm/PBSIM-PacBio-Simulator/NC_000001_11_Chromosome1.fasta
+
+awk -F' ' '{print $NF}' Long100K_0001.maf | awk '{line=line "\t" $0} NR%4==0{print substr(line,2); line=""}' | awk -F'\t' '{print $2 "\t" $3}' | sed 's/-//g' | awk -F'\t' '{printf "%-10000s\t%-10000s\n", $1,$2}' | tr ' ' A > LongReads-100K-0001-pairs.txt

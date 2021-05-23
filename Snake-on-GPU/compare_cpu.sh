@@ -16,7 +16,7 @@ do
     
     set -- ${read_lengths[$i]} ${datasets[$i]}
 
-    gpu="${gpu_path} ${read_lengths[$i]} ${datasets[$i]} ${num_reads[$i]} ${error_thresholds} 32 ${read_lengths[$i]}"
+    gpu="${gpu_path} ${datasets[$i]} ${num_reads[$i]} ${error_thresholds} 32 100"
 
     cpu="${cpu_path} 2 ${read_lengths[$i]} ${read_lengths[$i]} ${read_lengths[$i]} ${datasets[$i]} ${num_reads[$i]} 16 ${error_thresholds}"
 

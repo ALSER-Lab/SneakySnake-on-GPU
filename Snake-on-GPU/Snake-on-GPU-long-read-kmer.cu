@@ -50,7 +50,7 @@
 //#define warp_size 32 //how many warps per streaming multiprocessor
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
-#define PRINT 1 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
+#define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
 #define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
@@ -161,7 +161,7 @@ __device__ void printACGT(uint number)
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint* Original_Read_Lengths_In_BPs, uint* OriginalIndex, uint kMerOffsetInPercent)
+__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint* Original_Read_Lengths_In_BPs, uint* OriginalIndex, uint kMerOffsetInPercent, uint* OriginalOffsets)
 {
     //threadId.x, blockId.x, blockDim.x, gridDim.x
 #if PRINT
@@ -262,13 +262,16 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 #if SNR //saving into SNR graph for later printing
                 uint originalIndex = OriginalIndex[blockIdx.x];
                 uint original_Read_Length_In_Uints = Original_Read_Lengths_In_BPs[originalIndex]/bpInUint + (Original_Read_Lengths_In_BPs[originalIndex] % bpInUint != 0);
-                uint slice_index = originalIndex * original_Read_Length_In_Uints * (2*ErrThreshold+1);
-                uint row_index = original_Read_Length_In_Uints * (row+ErrThreshold);
+                uint snrStart = OriginalOffsets[originalIndex]* (2*ErrThreshold+1); //Where the snr of this read starts in memory
 
-                uint OriginalOffset = original_Read_Length_In_Uints * kMerOffsetInPercent / 100;
+                uint row_index = original_Read_Length_In_Uints * (row+ErrThreshold); //Where the current row starts in memory
 
-                int position_index = OriginalOffset + position;
-                uint snr_index = slice_index + row_index + position_index;
+                uint columnOffsetInUints = original_Read_Length_In_Uints * kMerOffsetInPercent / 100; //Where in the current row this kmerblock starts
+
+                uint position_index = columnOffsetInUints + position;
+
+                uint snr_index = snrStart + row_index + position_index;
+
                 if(position_index >= 0 && position_index <= original_Read_Length_In_Uints) {
                     uint output = xorComparison;
                     if (start + position == end-1) {
@@ -537,7 +540,9 @@ int main(int argc, const char * const argv[]) {
     uint* ReadBPLengths;
     cudaHostAlloc ((uint**)&ReadBPLengths, NumReads * sizeof(uint), cudaHostAllocMapped);
 
-    uint* ReadUintOffsets = (uint*) calloc(NumReads + 1, sizeof(uint));
+    //uint* ReadUintOffsets = (uint*) calloc(NumReads + 1, sizeof(uint));
+    uint* ReadUintOffsets;
+    cudaHostAlloc ((uint**)&ReadUintOffsets, (NumReads + 1) * sizeof(uint), cudaHostAllocMapped);
 
     if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename))
         return -1;
@@ -631,7 +636,7 @@ int main(int argc, const char * const argv[]) {
     //call gpu kernel to verify read/ref sequences
 
     //Process first block
-    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0);
+    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0, ReadUintOffsets);
 
     if(kMerSizeInPercent != 100) {
         cudaDeviceSynchronize();
@@ -672,7 +677,7 @@ int main(int argc, const char * const argv[]) {
 
             printf("%d reads to reprocess\n", num_reads_to_process);
             //Process next block
-            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent);
+            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent, ReadUintOffsets);
             cudaDeviceSynchronize();
 
             //Update results
@@ -745,7 +750,7 @@ int main(int argc, const char * const argv[]) {
     free(singNetRoutHost);
 #endif
     cudaFreeHost(ReadBPLengths);
-    free(ReadUintOffsets);
+    cudaFreeHost(ReadUintOffsets);
 
 
     //use threshold to determine the number of accepted reads

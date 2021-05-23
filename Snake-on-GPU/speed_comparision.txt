@@ -13,7 +13,7 @@ Snake-on-GPU-long-read-shared-memory-read       1.84 ms                         
 Snake-on-GPU-long-read-shared-memory-both       1.88 ms                         2.08 ms                         31 ms                               4.1 s
 
 
-sudo nvprof --metrics ipc,sm_efficiency,stall_memory_dependency,achieved_occupancy,inst_executed
+sudo nvprof --metrics ipc,sm_efficiency,stall_memory_dependency,achieved_occupancy,inst_executed,warp_execution_efficiency
 
 ==6190== Profiling application: ./Snake-on-GPU-long-read 100 ../Datasets/ERR240727_1_E2_30000Pairs.txt 30000 20 32
 ==6190== Profiling result:
