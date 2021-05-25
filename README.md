@@ -58,14 +58,16 @@ Todo:
 
 - [ ] 18.5.21
     - [x] Variable read length: Fixed SNR addressing
-    - [ ] Compare kmer implementation to cpu implementation
+    - [x] Compare kmer implementation to cpu implementation
         - [x] Continuous calculation of blocks: 
             At the moment we split the read into kmersize blocks and handle them as if they were completely seperate reads -> We put 1s where we shift outside of the read
             In the cpu this isn't the case, there the border between two adjacent blocks gets handled specially.
             Should be an easy fix. More or less was...
-        - [ ] How does the cpu implementation handle remaining blocks? Round up?
-        - [ ] Do they match?
+        - [x] How does the cpu implementation handle the last block? => Runs last block as a larger one
+        - [x] Algorithm is still wrong -> if the read ends with 01, it seems as if the last 1 does not get counted as a checkpoint
+        - [x] Do they match? -> Yes, modified compare_cpu to include kmer
 
+    - [ ] Escape length in shared memory instead of main memory
 
     - [ ] Speed comparison with CPU(Singlethreaded & Multithreaded), Local gpu and cluster
         - 100, 10K, 100K, 2 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4

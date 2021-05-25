@@ -51,10 +51,18 @@
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
 #define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 #define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+
+#define RUN_LAST_BLOCK_ALONE 0  //If this is 1, the remainder of the read when divided by the kMerSize gets run as its own block
+                                // => n kMerSize blocks and one smaller than kMerSize block is calculated.
+                                //If this is 0, the block just before the remainder gets increased by the remainder (used by the cpu implementation) 
+                                // => n-1 kMerSize blocks and one larger than kMerSize block is calculated.
+                                //Example: Read/Ref pair with length 100 and kMerSizeInPercent 33
+                                //If this is 1: Blocks with length 32, 32, 32 and 4 are calculated
+                                //If this is 0: Blocks with length 32, 32, 36 are calculated
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
@@ -181,7 +189,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
     int original_Read_Length_In_Uints = (int) Original_Read_Lengths_In_BPs[originalIndex]/bpInUint + (Original_Read_Lengths_In_BPs[originalIndex] % bpInUint != 0); //Length of the complete read
     int original_Read_Offsets = (int) OriginalOffsets[originalIndex]; //Where the complete read starts
 
-    printf("Block length %d Read length %d Original Start %d\n", Number_of_Uints_inside_each_read, original_Read_Length_In_Uints, original_Read_Offsets);
+    //printf("Block length %d Read length %d Original Start %d\n", Number_of_Uints_inside_each_read, original_Read_Length_In_Uints, original_Read_Offsets);
 
 #if PRINT
 	printf("DEBUG %d,%d: read/ref go from %d to %d \n", threadIdx.x, blockIdx.x, start, end);
@@ -197,11 +205,7 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 
     //workload of SNR graph is distributed among different threads. All together they cover -ErrThreshold ... ErrThreshold
     int rowStart = -ErrThreshold + (2*ErrThreshold+1)*threadIdx.x/blockDim.x;
-    if(rowStart < -ReadLength)
-        rowStart = -ReadLength;
     int rowEnd = -ErrThreshold + (2*ErrThreshold+1)*(threadIdx.x+1)/blockDim.x;
-    if(rowEnd > ReadLength + 1)
-        rowEnd = ReadLength + 1;
 #if PRINT
 	printf("DEBUG %d,%d: thread %d in block %d will run rows %d to %d (excluded) to find longest escape segment\n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x, rowStart, rowEnd);
 #endif
@@ -329,9 +333,10 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 #endif
         atomicMax(&escapeLength[blockIdx.x], localCounterMax); //maximum escape segment is established
         __syncthreads();//only when all threads are finished with their rows can the next checkpoint be established for all threads
-        checkpoint += escapeLength[blockIdx.x] + 1; //+1 since the element in the vertical routing track does not need to match
+        checkpoint += escapeLength[blockIdx.x]; 
 	    if (start + checkpoint/bpInUint < end)
         	AccumulatedErrs += 1;
+        checkpoint += 1; //+1 since the element in the vertical routing track does not need to match, but after we counted the error
         __syncthreads();//waits for all threads to load the new checkpoint (would be terrible if escapeLength was resetted before that)
         if (threadIdx.x == 0)
             atomicExch(&escapeLength[blockIdx.x], 0);//resetting escapeLength to 0
@@ -659,8 +664,11 @@ int main(int argc, const char * const argv[]) {
             finalResults[i] = Results[i];
 
         //uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
-
+#if RUN_LAST_BLOCK_ALONE
+        for(int kMerIndex = 1; kMerIndex * kMerSizeInPercent < 100; kMerIndex++) {
+#else
         for(int kMerIndex = 1; 100 - kMerIndex * kMerSizeInPercent >= kMerSizeInPercent; kMerIndex++) {
+#endif
             //Check if result is smaller than ErrorThreshold -> add it to the next block
             int num_reads_to_process = 0;
             for(uint i = 0; i < NumReads; i++) {
@@ -673,12 +681,19 @@ int main(int argc, const char * const argv[]) {
 
                     uint blockLength = kMerSize;
 
+#if RUN_LAST_BLOCK_ALONE
+                    int remaining = ReadBPLengths[i] - kMerIndex * kMerSize;
+                    if(remaining < kMerSize) {
+                        blockLength = remaining;
+                    }
+#else
                     int remaining = ReadBPLengths[i] - (kMerIndex+1) * kMerSize;
                     printf("Remaining after this kmer: %d\n", remaining);
                     if(remaining < kMerSize && remaining > 0) {
                         printf("Increased block length\n");
                         blockLength += remaining;
                     }
+#endif
 
                     BlockLength[num_reads_to_process] = blockLength; //Setup length of block //Might be wrong
 
@@ -747,6 +762,10 @@ int main(int argc, const char * const argv[]) {
     	fprintf(fSNR, "SNR Graph of block %d \n", block);
 
         fprintf(fSNR, "                ");
+
+        uint kMerSize = ReadBPLengths[block] * kMerSizeInPercent / 100;
+        kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
+
         for (int n = 0; n < ReadBPLengths[block]; n++) {
 			if (n%10==0)
             fprintf(fSNR, "_%-9d",n);
@@ -756,6 +775,13 @@ int main(int argc, const char * const argv[]) {
     	    fprintf(fSNR, "row %10d: ", r - ErrorThreshold);
             int Number_of_Uints_in_read = ReadBPLengths[block]/bpInUint + (ReadBPLengths[block] % bpInUint != 0);
 	        for (int pos = 0; pos < (Number_of_Uints_in_read); pos++) {
+                if(kMerSizeInPercent != 100 && pos != 0 && pos % (kMerSize / 8) == 0) {
+#if !RUN_LAST_BLOCK_ALONE
+                    if(pos * 8 + kMerSize < ReadBPLengths[block])
+#endif
+                    fprintf(fSNR, " ");
+                }
+
                 int index = ReadUintOffsets[block] * (2*ErrorThreshold+1) + (Number_of_Uints_in_read) * r + pos;
                 int32_t data = singNetRoutHost[index];
 #if SNR_HEX
