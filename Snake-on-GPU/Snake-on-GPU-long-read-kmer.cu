@@ -64,6 +64,8 @@
                                 //If this is 1: Blocks with length 32, 32, 32 and 4 are calculated
                                 //If this is 0: Blocks with length 32, 32, 36 are calculated
 
+#define PRINT_KMER_DEBUG 0 //0 disables it, if this is 1 debug information regarding the processing of the kMer-blocks gets printed
+
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
 #define SetBit(data,y)     (data |= (1 << y))    // Set Data.Y   to 1
 //#define UnsetBit(data,y)  (data &= ~(1 << y))    // Set Data.Y   to 0
@@ -169,7 +171,7 @@ __device__ void printACGT(uint number)
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* escapeLength, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint* Original_Read_Lengths_In_BPs, uint* OriginalIndex, uint kMerOffsetInPercent, uint* OriginalOffsets)
+__global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLengths, uint* StartIndices, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint* LastResults, uint* Original_Read_Lengths_In_BPs, uint* OriginalIndex, uint kMerOffsetInPercent, uint* OriginalOffsets)
 {
     //threadId.x, blockId.x, blockDim.x, gridDim.x
 #if PRINT
@@ -209,6 +211,10 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 #if PRINT
 	printf("DEBUG %d,%d: thread %d in block %d will run rows %d to %d (excluded) to find longest escape segment\n", threadIdx.x, blockIdx.x, threadIdx.x, blockIdx.x, rowStart, rowEnd);
 #endif
+
+    __shared__ uint escapeLength;
+
+    escapeLength = 0;
 
     while (start + checkpoint/bpInUint < end) {//in each iteration one checkpoint is established 
 #if PRINT
@@ -331,15 +337,15 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, uint* BlockLeng
 #if PRINT
         printf("DEBUG %d,%d: the length of the longest escape segment is given by %d \n", threadIdx.x, blockIdx.x, localCounterMax);
 #endif
-        atomicMax(&escapeLength[blockIdx.x], localCounterMax); //maximum escape segment is established
+        atomicMax(&escapeLength, localCounterMax); //maximum escape segment is established
         __syncthreads();//only when all threads are finished with their rows can the next checkpoint be established for all threads
-        checkpoint += escapeLength[blockIdx.x]; 
+        checkpoint += escapeLength; 
 	    if (start + checkpoint/bpInUint < end)
         	AccumulatedErrs += 1;
         checkpoint += 1; //+1 since the element in the vertical routing track does not need to match, but after we counted the error
         __syncthreads();//waits for all threads to load the new checkpoint (would be terrible if escapeLength was resetted before that)
         if (threadIdx.x == 0)
-            atomicExch(&escapeLength[blockIdx.x], 0);//resetting escapeLength to 0
+            atomicExch(&escapeLength, 0);//resetting escapeLength to 0
         __syncthreads();
 #if PRINT
         printf("DEBUG %d,%d: Accumulated Errors so far: %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);
@@ -415,8 +421,6 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
         //Calculate the read length
         readLength = tabPtr - line;
 
-        printf("ReadLength: %d\n", readLength);
-
         //Store length
         ReadBPLengths[this_read] = readLength;
         //Store the offset to this read
@@ -424,8 +428,6 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
             ReadUintOffsets[this_read] = 0;
         else
             ReadUintOffsets[this_read] = ReadBPLengths[this_read - 1]/bpInUint + (ReadBPLengths[this_read - 1] % bpInUint != 0) + ReadUintOffsets[this_read - 1];
-        
-        printf("Offset: %d\n", ReadUintOffsets[this_read]);
     }
 
     ReadUintOffsets[NumReads] = readLength/bpInUint + (readLength % bpInUint != 0) + ReadUintOffsets[NumReads - 1]; //Store offset of the end
@@ -565,10 +567,11 @@ int main(int argc, const char * const argv[]) {
     if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename))
         return -1;
 
+#if PRINT_KMER_DEBUG
     for(uint i = 0; i < NumReads; i++) {
         printf("Read at offset %d with length %d\n", ReadUintOffsets[i], ReadBPLengths[i]);
     }
-
+#endif
     //print selected device with its properties
     cudaDeviceProp deviceProps; //struct with properties of CUDA device
     cudaCheckError(cudaGetDeviceProperties(&deviceProps, devID), "Couldn't get Device Properties");
@@ -610,8 +613,9 @@ int main(int argc, const char * const argv[]) {
         StartIndex[i] = ReadUintOffsets[i]; // + kMerSize / 8; //Where each read starts
         LastResults[i] = 0; //Last results should be zero
         OriginalIndex[i] = i;
-
+#if PRINT_KMER_DEBUG
         printf("BlockLength %d StartIndex %d OriginalIndex %d\n", BlockLength[i], StartIndex[i], OriginalIndex[i]);
+#endif
     }
 #if PRINT
     printf("read/ref have been successfully read");
@@ -630,10 +634,6 @@ int main(int argc, const char * const argv[]) {
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
     cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
 #endif 
-
-    uint* escapeLength;//Used for between thread comparison to take maximum escape length
-    cudaMalloc((uint**)&escapeLength, NumReads * sizeof(uint));//shared variable for communication between threads and establishing new checkpoint (maximum escape segment)
-    cudaMemsetAsync(escapeLength, 0, NumReads * sizeof(uint));//start as 0
 
     //used to record the ellapsed time
     cudaEvent_t start, stop;
@@ -654,7 +654,7 @@ int main(int argc, const char * const argv[]) {
     //call gpu kernel to verify read/ref sequences
 
     //Process first block
-    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0, ReadUintOffsets);
+    SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0, ReadUintOffsets);
 
     if(kMerSizeInPercent != 100) {
         cudaDeviceSynchronize();
@@ -672,7 +672,9 @@ int main(int argc, const char * const argv[]) {
             //Check if result is smaller than ErrorThreshold -> add it to the next block
             int num_reads_to_process = 0;
             for(uint i = 0; i < NumReads; i++) {
+#if PRINT_KMER_DEBUG
                 printf("Read %d result %d\n", i, finalResults[i]);
+#endif
                 if(finalResults[i] <= ErrorThreshold || !EARLY_EXIT) {
                     //Add it to the next block
                     uint kMerSize = ReadBPLengths[i] * kMerSizeInPercent / 100;
@@ -688,9 +690,13 @@ int main(int argc, const char * const argv[]) {
                     }
 #else
                     int remaining = ReadBPLengths[i] - (kMerIndex+1) * kMerSize;
+#if PRINT_KMER_DEBUG
                     printf("Remaining after this kmer: %d\n", remaining);
+#endif
                     if(remaining < kMerSize && remaining > 0) {
+#if PRINT_KMER_DEBUG
                         printf("Increased block length\n");
+#endif
                         blockLength += remaining;
                     }
 #endif
@@ -700,42 +706,48 @@ int main(int argc, const char * const argv[]) {
                     StartIndex[num_reads_to_process] = ReadUintOffsets[i] + kMerSize * kMerIndex / 8;
                     LastResults[num_reads_to_process] = finalResults[i];
                     OriginalIndex[num_reads_to_process] = i; //Save the index so we can update the correct result
-
+#if PRINT_KMER_DEBUG
                     printf("added to next block kmerindex %d\n", kMerIndex);
                     printf("BlockLength: %d StartIndex %d LastResults: %d originalIndex %d\n", BlockLength[num_reads_to_process], StartIndex[num_reads_to_process], LastResults[num_reads_to_process], OriginalIndex[num_reads_to_process]);
-
+#endif
                     num_reads_to_process += 1;
                 }
             }
             if(num_reads_to_process == 0) {
-                printf("Early exit\n");
+#if PRINT_KMER_DEBUG
+                printf("Early exit, no more kmers to process\n");
+#endif
                 break; //If all results exceed the error threshould, the there is no need to go on
             }
-
+#if PRINT_KMER_DEBUG
             printf("%d reads to reprocess\n", num_reads_to_process);
+#endif
             //Process next block
-            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, escapeLength, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent, ReadUintOffsets);
+            SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent, ReadUintOffsets);
             cudaDeviceSynchronize();
 
             //Update results
             for(int i = 0; i < num_reads_to_process; i++) {
+#if PRINT_KMER_DEBUG
                 printf("Read %d new result %d\n", i, Results[i]);
                 printf("Original index %d\n", OriginalIndex[i]);
+#endif
                 finalResults[OriginalIndex[i]] = Results[i]; //Update the result at the correct index
             }
         }
-
+#if PRINT_KMER_DEBUG
         for(int i = 0; i < NumReads; i++) {
             printf("Final results: Read %d errors %d\n", i, finalResults[i]);
         }
-
+#endif
         for(int i = 0; i < NumReads; i++) {
             Results[i] = finalResults[i];
+#if PRINT_KMER_DEBUG
             printf("%d %d\n", Results[i], finalResults[i]);
+#endif
         }
         free(finalResults);
     }
-
     //calculate the ellapsed time
     cudaEventRecord(stop);//"end clock"
     cudaEventSynchronize(stop);
