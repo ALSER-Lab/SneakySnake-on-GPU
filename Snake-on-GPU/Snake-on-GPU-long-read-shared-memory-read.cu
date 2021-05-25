@@ -362,9 +362,10 @@ __global__ void SneakySnake(uint* Dev_ReadSeq, uint* Dev_RefSeq, int ReadLength,
 #endif
         atomicMax(escapeLength, localCounterMax); //maximum escape segment is established
         __syncthreads();//only when all threads are finished with their rows can the next checkpoint be established for all threads
-        checkpoint += *escapeLength + 1; //+1 since the element in the vertical routing track does not need to match
+        checkpoint += escapeLength[blockIdx.x]; 
 	    if (start + checkpoint/bpInUint < end)
         	AccumulatedErrs += 1;
+        checkpoint += 1; //+1 since the element in the vertical routing track does not need to match, but after we counted the error
         __syncthreads();//waits for all threads to load the new checkpoint (would be terrible if escapeLength was resetted before that)
         if (threadIdx.x == 0)
             atomicExch(escapeLength, 0);//resetting escapeLength to 0
