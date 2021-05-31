@@ -762,6 +762,8 @@ int main(int argc, const char * const argv[]) {
         kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
 
         for (int n = 0; n < ReadBPLengths[block]; n++) {
+            if(n != 0 && n % kMerSize == 0)
+                fprintf(fSNR, " ",n);
 			if (n%10==0)
             fprintf(fSNR, "_%-9d",n);
 		}

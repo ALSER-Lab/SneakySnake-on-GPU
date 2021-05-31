@@ -69,7 +69,7 @@ Todo:
 
     - [x] Escape length in shared memory instead of main memory
     - [x] Optional kMer Debug information
-    - [ ] SNR printing: Shift numbered index when a space between kMers is added
+    - [x] SNR printing: Shift numbered index when a space between kMers is added
 
     - [ ] Short39: WHY???????
     - [x] Combine memory allocations
