@@ -54,7 +54,7 @@
 #define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 #define RUN_LAST_BLOCK_ALONE 0  //If this is 1, the remainder of the read when divided by the kMerSize gets run as its own block
                                 // => n kMerSize blocks and one smaller than kMerSize block is calculated.
@@ -554,15 +554,11 @@ int main(int argc, const char * const argv[]) {
     int devID = 0;
     cudaCheckError(cudaSetDevice(devID), "Couldn't set device!");
 
-
     //Determine the lengths and offset required
-    //uint* ReadBPLengths = (uint*) calloc(NumReads, sizeof(uint));
     uint* ReadBPLengths;
-    cudaHostAlloc ((uint**)&ReadBPLengths, NumReads * sizeof(uint), cudaHostAllocMapped);
+    cudaHostAlloc ((uint**)&ReadBPLengths, (NumReads * 8 + 1) * sizeof(uint), cudaHostAllocMapped);
 
-    //uint* ReadUintOffsets = (uint*) calloc(NumReads + 1, sizeof(uint));
-    uint* ReadUintOffsets;
-    cudaHostAlloc ((uint**)&ReadUintOffsets, (NumReads + 1) * sizeof(uint), cudaHostAllocMapped);
+    uint* ReadUintOffsets = ReadBPLengths + NumReads;
 
     if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename))
         return -1;
@@ -588,19 +584,34 @@ int main(int argc, const char * const argv[]) {
     if(readSequences(ReadSeq, RefSeq, NumReads, ReadBPLengths, ReadUintOffsets, filename))
         return -1;
 
+    //memory allocation inside the device/GPU
+    uint* Dev_ReadSeq;
+    uint* Dev_RefSeq;
+    
+    cudaMalloc((uint**)&Dev_ReadSeq, Number_of_total_Uints * sizeof(uint) * 2); //second argument measures in bytes, thus multiplied by sizeof(uint)
+    Dev_RefSeq = Dev_ReadSeq + Number_of_total_Uints;
+    //option (SNR = 1) to save and later print the constructed SNR graph for each block
+    uint* singNetRout;
+#if SNR
+    int snr_ints = Number_of_total_Uints * (2 * ErrorThreshold + 1);
+    cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
+    cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
+#endif
+
     //Memory directly visible from host and device -> mapped
-    uint* ReadIndices;
-    uint* Results;//Result from comparison
-    uint* LastResults; //Previous results
-    uint* StartIndex; //Index per Thread block where in memory it should start
-    uint* BlockLength; //Length per Thread block
-    uint* OriginalIndex; //Stores the original index of the read when we reprocess a new block
-    cudaHostAlloc ((uint**)&ReadIndices, NumReads * sizeof(uint), cudaHostAllocMapped);
-    cudaHostAlloc((uint**)&Results, NumReads * sizeof(uint), cudaHostAllocMapped);
-    cudaHostAlloc((uint**)&LastResults, NumReads * sizeof(uint), cudaHostAllocMapped);
-    cudaHostAlloc((uint**)&StartIndex, NumReads * sizeof(uint), cudaHostAllocMapped);
-    cudaHostAlloc((uint**)&BlockLength, NumReads * sizeof(uint), cudaHostAllocMapped);
-    cudaHostAlloc((uint**)&OriginalIndex, NumReads * sizeof(uint), cudaHostAllocMapped);
+    uint* ReadIndices = ReadUintOffsets + NumReads + 1;
+    uint* Results = ReadIndices + NumReads;//Result from comparison
+    uint* LastResults = Results + NumReads; //Previous results
+    uint* StartIndex = LastResults + NumReads; //Index per Thread block where in memory it should start
+    uint* BlockLength = StartIndex + NumReads; //Length per Thread block
+    uint* OriginalIndex = BlockLength + NumReads; //Stores the original index of the read when we reprocess a new block
+
+    //used to record the ellapsed time
+    cudaEvent_t start, stop;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    cudaEventRecord(start);//"start clock"
 
     for(uint i = 0; i < NumReads; i++) {
         if(kMerSizeInPercent == 100)
@@ -620,25 +631,6 @@ int main(int argc, const char * const argv[]) {
 #if PRINT
     printf("read/ref have been successfully read");
 #endif
-
-    //memory allocation inside the device/GPU
-    uint* Dev_ReadSeq;
-    uint* Dev_RefSeq;
-    
-    cudaMalloc((uint**)&Dev_ReadSeq, Number_of_total_Uints * sizeof(uint)); //second argument measures in bytes, thus multiplied by sizeof(uint)
-    cudaMalloc((uint**)&Dev_RefSeq, Number_of_total_Uints * sizeof(uint)); //allocates just as much memory as on the host
-    //option (SNR = 1) to save and later print the constructed SNR graph for each block
-    uint* singNetRout;
-#if SNR
-    int snr_ints = Number_of_total_Uints * (2 * ErrorThreshold + 1);
-    cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
-    cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
-#endif 
-
-    //used to record the ellapsed time
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
     
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
     cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
@@ -648,8 +640,6 @@ int main(int argc, const char * const argv[]) {
 
     free(ReadSeq);
     free(RefSeq);//no longer needed since memory read/reference data is already copied to gpu
-   
-    cudaEventRecord(start);//"start clock"
 
     //call gpu kernel to verify read/ref sequences
 
@@ -754,15 +744,8 @@ int main(int argc, const char * const argv[]) {
     float milliseconds = 0;
     cudaEventElapsedTime(&milliseconds, start, stop);
 
-    //free(escapeLength); //somehow does not work, might have to look into that, however this is not vital to performance
     cudaFree(Dev_ReadSeq);//no longer needed since calculation is done
-    cudaFree(Dev_RefSeq);
-    cudaFreeHost(LastResults);
-    cudaFreeHost(ReadIndices);
-    cudaFreeHost(StartIndex);
-    cudaFreeHost(BlockLength);
-    cudaFreeHost(OriginalIndex);
-    
+
     //writes the SNR Graph to a file if SNR = 1
 #if SNR //does it also work if the ErrThreshold is surpassed? Just zeros after that... SEGMENTATION FAULT PROBABLY OCCURS SOMEWHERE HERE!!!
     uint* singNetRoutHost = (uint*) calloc(snr_ints, sizeof(uint));
@@ -809,10 +792,6 @@ int main(int argc, const char * const argv[]) {
     fclose(fSNR);
     free(singNetRoutHost);
 #endif
-    cudaFreeHost(ReadBPLengths);
-    cudaFreeHost(ReadUintOffsets);
-
-
     //use threshold to determine the number of accepted reads
     int accepted = 0;
     for(int i = 0; i < NumReads; i++) {
@@ -820,7 +799,7 @@ int main(int argc, const char * const argv[]) {
         if(Results[i] <= ErrorThreshold)
           accepted += 1;
     }
-    cudaFreeHost(Results);
+    cudaFreeHost(ReadBPLengths);
     printf("E: \t %d \t Snake-on-GPU: \t %5.4f ms \t Accepted: \t %10d \t Rejected: \t %10d\n", ErrorThreshold, milliseconds, accepted, NumReads - accepted);
     return 0;
 }
