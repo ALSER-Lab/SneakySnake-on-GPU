@@ -71,14 +71,15 @@ Todo:
     - [x] Optional kMer Debug information
     - [x] SNR printing: Shift numbered index when a space between kMers is added
 
-    - [ ] Short39: WHY???????
     - [x] Combine memory allocations
 
-    - [ ] Speed comparison with CPU(Singlethreaded & Multithreaded), Local gpu and cluster
-        - 100, 10K, 100K, 2 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4
+    - [x] Speed comparison with CPU(Singlethreaded & Multithreaded), Local gpu and cluster
+        - 100, 10K, 100K, 1 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4
         - Mixed
         - Timing: Memory Transfer & Kernel
 
     - [ ] Check nvvp optimization hints
+
+    - [ ] Short39
 
     - [ ] Commenting of code
