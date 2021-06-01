@@ -56,7 +56,7 @@ Todo:
 
     - [x] Support variable read length -> somewhat works, but SNR needs some bug fixing
 
-- [ ] 18.5.21
+- [x] 18.5.21
     - [x] Variable read length: Fixed SNR addressing
     - [x] Compare kmer implementation to cpu implementation
         - [x] Continuous calculation of blocks: 
@@ -69,9 +69,13 @@ Todo:
 
     - [x] Escape length in shared memory instead of main memory
     - [x] Optional kMer Debug information
+
+- [ ] 25.5.21
     - [x] SNR printing: Shift numbered index when a space between kMers is added
 
     - [x] Combine memory allocations
+
+    - [x] Parsing: Add support for N in input file
 
     - [x] Speed comparison with CPU(Singlethreaded & Multithreaded), Local gpu and cluster
         - 100, 10K, 100K, 1 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4
