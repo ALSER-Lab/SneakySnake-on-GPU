@@ -378,16 +378,16 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     }
 
     for(int i = 0; i < ReadLength; i++) {
-        if(line[i] != 'A' && line[i] != 'C' && line[i] != 'T' && line[i] != 'G') {
-            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, i + 1);
+        if(line[i] != 'A' && line[i] != 'C' && line[i] != 'T' && line[i] != 'G' && line[i] != 'N') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, i + 1);
             return true;
         }
     }
 
     char* ptr = strchr(line, '\t');
     for(int i = 1; i <= ReadLength; i++) {
-        if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G') {
-            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, ReadLength + i + 1, ptr[i]);
+        if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, ReadLength + i + 1, ptr[i]);
             return true;
         }
     }
@@ -471,6 +471,10 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
                 case 'T':
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                    break;
+                case 'N':
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
+                    break;
             }
 	    }
 	    //fill with 1's to count it as an error when comparing a base (ACTG) against nothing
@@ -491,6 +495,10 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
                 case 'T':
                     SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
                     SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                    break;
+                case 'N':
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
+                    break;
             }
 	    }
 	    for (int j = ReadLength; j < (ReadLength/bpInUint + (ReadLength % bpInUint != 0)) * bpInUint; j++) {
