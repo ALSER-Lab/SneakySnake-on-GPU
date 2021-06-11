@@ -4,3 +4,6 @@ Snake-on-GPU/Snake-on-GPU-long-read-shared-memory
 Snake-on-GPU/Snake-on-GPU
 .vscode/
 results
+Datasets/ERR240727_1_E40_30million.txt
+Datasets/ERR240727_1_E2_30million.txt
+Datasets/LongReads-1M-0001-pairs.txt

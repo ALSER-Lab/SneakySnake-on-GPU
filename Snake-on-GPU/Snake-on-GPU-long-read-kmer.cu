@@ -472,7 +472,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
                     break;
-                case 'N':
+                default: //Handles everything that isn't a real basepair -> N
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
                     break;
             }
@@ -496,7 +496,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
                     SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
                     SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
                     break;
-                case 'N':
+                default: //Handles everything that isn't a real basepair -> N
                     SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
                     break;
             }
@@ -566,10 +566,15 @@ int main(int argc, const char * const argv[]) {
     uint* ReadBPLengths;
     cudaHostAlloc ((uint**)&ReadBPLengths, (NumReads * 8 + 1) * sizeof(uint), cudaHostAllocMapped);
 
+    if(ReadBPLengths == nullptr) {
+        printf("ERROR: GPU does not have enough memory! Reduce the number of reads or the size of each read.\n");
+        exit(EXIT_FAILURE);
+    }
+
     uint* ReadUintOffsets = ReadBPLengths + NumReads;
 
     if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename))
-        return -1;
+        exit(EXIT_FAILURE);
 
 #if PRINT_KMER_DEBUG
     for(uint i = 0; i < NumReads; i++) {
@@ -590,19 +595,28 @@ int main(int argc, const char * const argv[]) {
  
     //read from file into host both the sequences and the references
     if(readSequences(ReadSeq, RefSeq, NumReads, ReadBPLengths, ReadUintOffsets, filename))
-        return -1;
+        exit(EXIT_FAILURE);
 
     //memory allocation inside the device/GPU
     uint* Dev_ReadSeq;
     uint* Dev_RefSeq;
     
     cudaMalloc((uint**)&Dev_ReadSeq, Number_of_total_Uints * sizeof(uint) * 2); //second argument measures in bytes, thus multiplied by sizeof(uint)
+    if(Dev_ReadSeq == nullptr) {
+        printf("ERROR: GPU does not have enough memory to hold the read and reference pairs! Reduce the number of reads or the size of each read.\n");
+        exit(EXIT_FAILURE);
+    }
+    
     Dev_RefSeq = Dev_ReadSeq + Number_of_total_Uints;
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
     uint* singNetRout;
 #if SNR
     int snr_ints = Number_of_total_Uints * (2 * ErrorThreshold + 1);
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
+    if(singNetRout == nullptr) {
+        printf("ERROR: GPU does not have enough memory to hold the snr-graph! Disable the snr graph, reduce the number of reads or the size of each read.\n");
+        exit(EXIT_FAILURE);
+    }
     cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
 #endif
 

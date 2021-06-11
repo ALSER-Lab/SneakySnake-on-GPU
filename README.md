@@ -70,7 +70,7 @@ Todo:
     - [x] Escape length in shared memory instead of main memory
     - [x] Optional kMer Debug information
 
-- [ ] 25.5.21
+- [x] 25.5.21
     - [x] SNR printing: Shift numbered index when a space between kMers is added
 
     - [x] Combine memory allocations
@@ -81,6 +81,21 @@ Todo:
         - 100, 10K, 100K, 1 Million -> 10 Reads, 20% Error Threshold, kMers: Around 5 kmers for 100000, around the order of magnitude: 100 -> 2, 10000 -> 4
         - Mixed
         - Timing: Memory Transfer & Kernel
+
+- [x]  1.6.21 
+    - [x] Use whole file for 1M, 30M for E2 and E40
+        - Cluster GPU & CPU
+        - CPU: 16 and 64 Threads
+        - 16 threads on fury0 and locally
+        - 64 threads on kratos10
+        - Increase Pairs -> find boundaries / crossover of time
+        - 4.6 min for 100 1M
+
+    - [x] Sanity check of input variables: Amount of memory not sufficient & ...
+
+
+- [ ] 11.6.21
+    - [ ] Compare old Sneak-on-GPU 100 bp -> Is the new one really faster?
 
     - [ ] Check nvvp optimization hints
 

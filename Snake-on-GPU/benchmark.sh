@@ -1,9 +1,13 @@
 #!/bin/bash
 
-declare -a datasets=("ERR240727_1_E40_30000Pairs.txt" "ERR240727_1_E2_30000Pairs.txt" "LongSequences_100K_PBSIM_10Pairs.txt" "LongSequences_10K_PBSIM_10Pairs.txt")
-declare -a num_reads=(30000 30000 10 10)
-declare -a error_thresholds_20=(20 20 20000 2000)
-declare -a error_thresholds_10=(10 10 10000 1000)
+#declare -a datasets=("ERR240727_1_E40_30000Pairs.txt" "ERR240727_1_E2_30000Pairs.txt" "LongSequences_100K_PBSIM_10Pairs.txt" "LongSequences_10K_PBSIM_10Pairs.txt")
+#declare -a num_reads=(30000 30000 10 10)
+#declare -a error_thresholds_20=(20 20 20000 2000)
+#declare -a error_thresholds_10=(10 10 10000 1000)
+declare -a datasets=("ERR240727_1_E2_30million.txt" "ERR240727_1_E40_30million.txt")
+declare -a num_reads=(30000000 30000000)
+declare -a error_thresholds_20=(20 20)
+declare -a error_thresholds_10=(10 10)
 declare -a kmer_percent=(100 50 20)
 
 gpu_path="./Snake-on-GPU-long-read-kmer"
@@ -15,7 +19,7 @@ num_datasets=${#datasets[@]}
 num_kmers=${#kmer_percent[@]}
 num_error_thresholds=2
 
-declare -i number_of_runs=10
+declare -i number_of_runs=5
 
 #For each kmer
 for (( k=0; k<$num_kmers; k++ ));
@@ -68,7 +72,7 @@ do
                 run_time=$(grep 'Snake-on-GPU:' <(echo "$gpu_res"))
 
                 #Write result to file
-                if [ $j == 1 ]
+                if [ $j == 0 ]
                 then
                     echo $run_time > "$result_path$f"
                 else
