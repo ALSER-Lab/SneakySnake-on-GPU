@@ -95,9 +95,24 @@ Todo:
 
 
 - [ ] 11.6.21
+    - Use kratos10 -> error in 64 threads, ran on only 24 core machine
+
+    - slurm: node isolation
+
+    - [ ] Timing in sections: memory transfer, preprocessing, kernel,...
+        - [ ] GPU new
+        - [ ] GPU old
+        - [ ] CPU
+
     - [ ] Compare old Sneak-on-GPU 100 bp -> Is the new one really faster?
 
-    - [ ] Check nvvp optimization hints
+    - [ ] Mixed, for example 1000 1M and 1000 100 mixed in same file.
+
+    - [ ] Check nvvp optimization hints -> Check with Juan
+
+
+
+    - [ ] Load and process the file in chunks
 
     - [ ] Short39
 
