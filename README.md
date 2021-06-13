@@ -95,17 +95,18 @@ Todo:
 
 
 - [ ] 11.6.21
-    - Use kratos10 -> error in 64 threads, ran on only 24 core machine
 
-    - slurm: node isolation
-
-    - [ ] Timing in sections: memory transfer, preprocessing, kernel, kmerOverhead
+    - [x] Timing in sections: memory transfer, preprocessing, kernel, kmerOverhead
         - [x] GPU new
         - [x] GPU old
-        - [ ] CPU
 
     - [ ] Run benchmarks again:
-        - Compare old Sneak-on-GPU 100 bp -> Is the new one really faster?
+        - [x] Update benchmark script
+        - [x] Update benchmark script for 1M
+        - [x] Create benchmark script for old Sneak-on-GPU with 100 bp
+        - [ ] Run benchmarks
+                - Use kratos10 for cpu runs -> error in 64 threads, ran on only 24 core machine
+                - slurm: node isolation
 
     - [ ] Mixed, for example 1000 1M and 1000 100 mixed in same file.
 
