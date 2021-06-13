@@ -10,7 +10,7 @@ declare -a error_thresholds_20=(20 20)
 declare -a error_thresholds_10=(10 10)
 declare -a kmer_percent=(100 50 20)
 
-gpu_path="./Snake-on-GPU-long-read-kmer"
+gpu_path="$3/Snake-on-GPU-long-read-kmer"
 
 result_path=$1
 dataset_path=$2
