@@ -99,17 +99,17 @@ Todo:
 
     - slurm: node isolation
 
-    - [ ] Timing in sections: memory transfer, preprocessing, kernel,...
-        - [ ] GPU new
+    - [ ] Timing in sections: memory transfer, preprocessing, kernel, kmerOverhead
+        - [x] GPU new
         - [ ] GPU old
         - [ ] CPU
 
-    - [ ] Compare old Sneak-on-GPU 100 bp -> Is the new one really faster?
+    - [ ] Run benchmarks again:
+        - Compare old Sneak-on-GPU 100 bp -> Is the new one really faster?
 
     - [ ] Mixed, for example 1000 1M and 1000 100 mixed in same file.
 
     - [ ] Check nvvp optimization hints -> Check with Juan
-
 
 
     - [ ] Load and process the file in chunks

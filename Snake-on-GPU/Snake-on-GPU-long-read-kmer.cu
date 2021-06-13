@@ -629,11 +629,34 @@ int main(int argc, const char * const argv[]) {
     uint* OriginalIndex = BlockLength + NumReads; //Stores the original index of the read when we reprocess a new block
 
     //used to record the ellapsed time
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
+    cudaEvent_t preProcessingStart, preProcessingEnd;
+    float preProcessingTime = 0;
+    
+    cudaEvent_t memTransferStart, memTransferEnd;
+    float memTransferTime = 0;
 
-    cudaEventRecord(start);//"start clock"
+    cudaEvent_t kernelStart, kernelEnd;
+    float kernelTime = 0;
+
+    cudaEvent_t kmerOverheadStart, kmerOverheadEnd;
+    float kmerOverheadTime = 0;
+
+    cudaEventCreate(&preProcessingStart);
+    cudaEventCreate(&preProcessingEnd);
+
+    cudaEventCreate(&memTransferStart);
+    cudaEventCreate(&memTransferEnd);
+
+    cudaEventCreate(&kernelStart);
+    cudaEventCreate(&kernelEnd);
+
+    cudaEventCreate(&kmerOverheadStart);
+    cudaEventCreate(&kmerOverheadEnd);
+
+    /*
+    *   PreProcessing:    Setting up control data for the kernel call, mainly kmer related stuff
+    */
+    cudaEventRecord(preProcessingStart);
 
     for(uint i = 0; i < NumReads; i++) {
         if(kMerSizeInPercent == 100)
@@ -653,29 +676,50 @@ int main(int argc, const char * const argv[]) {
 #if PRINT
     printf("read/ref have been successfully read");
 #endif
-    
+    cudaEventRecord(preProcessingEnd);
+
+    /*
+    *   Memory transfer
+    */
+    cudaEventRecord(memTransferStart);
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
     cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
     cudaMemcpyAsync(Dev_RefSeq, RefSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
 
+    cudaEventRecord(memTransferEnd);
     cudaDeviceSynchronize();
 
     free(ReadSeq);
     free(RefSeq);//no longer needed since memory read/reference data is already copied to gpu
 
-    //call gpu kernel to verify read/ref sequences
-
-    //Process first block
+    /*
+    *   Kernel: process first BlockLength sized block
+    */
+    cudaEventRecord(kernelStart);
     SneakySnake<<<NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, 0, ReadUintOffsets);
+    cudaEventRecord(kernelEnd);
+
+    //Calculate time used for preprocessing and memorytransfer, as we have to wait for the kernel to finish anyways.
+    float tmpTime = 0;
+    cudaEventElapsedTime(&tmpTime, preProcessingStart, preProcessingEnd);
+    preProcessingTime = tmpTime;
+
+    cudaEventElapsedTime(&tmpTime, memTransferStart, memTransferEnd);
+    memTransferTime = tmpTime;
+
+    //Wait for the kernel to finish and add the time to the kernel time
+    cudaDeviceSynchronize();
+    cudaEventElapsedTime(&tmpTime, kernelStart, kernelEnd);
+    kernelTime = tmpTime;
 
     if(kMerSizeInPercent != 100) {
-        cudaDeviceSynchronize();
-        //Process next blocks
+        //Process next blocks -> start kmerOverhead timing
+        cudaEventRecord(kmerOverheadStart);
+
         uint* finalResults = (uint*) malloc(NumReads * sizeof(uint)); //Results which we update each time we process a new block
         for(int i = 0; i < NumReads; i++)
             finalResults[i] = Results[i];
 
-        //uint* originalIndex = (uint*) malloc(NumReads * sizeof(uint)); //Original index of the new updated result
 #if RUN_LAST_BLOCK_ALONE
         for(int kMerIndex = 1; kMerIndex * kMerSizeInPercent < 100; kMerIndex++) {
 #else
@@ -729,16 +773,34 @@ int main(int argc, const char * const argv[]) {
 #if PRINT_KMER_DEBUG
                 printf("Early exit, no more kmers to process\n");
 #endif
+                //Stop kmerOverhead timer
+                cudaEventRecord(kmerOverheadEnd);
+                cudaEventElapsedTime(&tmpTime, kmerOverheadStart, kmerOverheadEnd);
+                kmerOverheadTime += tmpTime;
                 break; //If all results exceed the error threshould, the there is no need to go on
             }
 #if PRINT_KMER_DEBUG
             printf("%d reads to reprocess\n", num_reads_to_process);
 #endif
-            //Process next block
+            //Stop kmerOverhead timer
+            cudaEventRecord(kmerOverheadEnd);
+
+            //Process next block -> start kernel timer
+            cudaEventRecord(kernelStart);
             SneakySnake<<<num_reads_to_process, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, BlockLength, StartIndex, Results, singNetRout, ErrorThreshold, LastResults, ReadBPLengths, OriginalIndex, kMerIndex * kMerSizeInPercent, ReadUintOffsets);
+            cudaEventRecord(kernelEnd);
+
+            //While we wait for the kernel to finish, we can calculate the kmeroverhead
+            cudaEventElapsedTime(&tmpTime, kmerOverheadStart, kmerOverheadEnd);
+            kmerOverheadTime += tmpTime;
             cudaDeviceSynchronize();
 
-            //Update results
+            //Add new kernel time to total kernel time
+            cudaEventElapsedTime(&tmpTime, kernelStart, kernelEnd);
+            kernelTime += tmpTime;
+
+            //Update results -> start kmerOverhead timer
+            cudaEventRecord(kmerOverheadStart);
             for(int i = 0; i < num_reads_to_process; i++) {
 #if PRINT_KMER_DEBUG
                 printf("Read %d new result %d\n", i, Results[i]);
@@ -760,12 +822,16 @@ int main(int argc, const char * const argv[]) {
         }
         free(finalResults);
     }
-    //calculate the ellapsed time
-    cudaEventRecord(stop);//"end clock"
-    cudaEventSynchronize(stop);
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-
+    //Delete event objects
+    cudaEventDestroy(preProcessingStart);
+    cudaEventDestroy(preProcessingEnd);
+    cudaEventDestroy(memTransferStart);
+    cudaEventDestroy(memTransferEnd);
+    cudaEventDestroy(kernelStart);
+    cudaEventDestroy(kernelEnd);
+    cudaEventDestroy(kmerOverheadStart);
+    cudaEventDestroy(kmerOverheadEnd);
+    
     cudaFree(Dev_ReadSeq);//no longer needed since calculation is done
 
     //writes the SNR Graph to a file if SNR = 1
@@ -824,6 +890,6 @@ int main(int argc, const char * const argv[]) {
           accepted += 1;
     }
     cudaFreeHost(ReadBPLengths);
-    printf("E: \t %d \t Snake-on-GPU: \t %5.4f ms \t Accepted: \t %10d \t Rejected: \t %10d\n", ErrorThreshold, milliseconds, accepted, NumReads - accepted);
+    printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t PreProcessing: \t %5.4f ms \t MemTransfer: \t %5.4f ms \t Kernel: \t %5.4f ms \t KmerOverhead: \t %5.4f ms \t Sum: \t %5.4f ms \n", ErrorThreshold, accepted, NumReads - accepted, preProcessingTime, memTransferTime, kernelTime, kmerOverheadTime, preProcessingTime + memTransferTime + kernelTime + kmerOverheadTime);
     return 0;
 }
