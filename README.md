@@ -101,7 +101,7 @@ Todo:
 
     - [ ] Timing in sections: memory transfer, preprocessing, kernel, kmerOverhead
         - [x] GPU new
-        - [ ] GPU old
+        - [x] GPU old
         - [ ] CPU
 
     - [ ] Run benchmarks again:

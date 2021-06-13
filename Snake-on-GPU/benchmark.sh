@@ -57,6 +57,10 @@ do
             f="$kmerstr$f"
             echo "$f"
 
+            averagePreProc=0
+            averageMemTransfer=0
+            averageKernel=0
+            averageKmerOverhead=0
             average=0
 
             #Run multiple times
@@ -69,7 +73,7 @@ do
                 gpu_res=$(${gpu})
 
                 #Filter out the time it took
-                run_time=$(grep 'Snake-on-GPU:' <(echo "$gpu_res"))
+                run_time=$(grep 'Kernel:' <(echo "$gpu_res"))
 
                 #Write result to file
                 if [ $j == 0 ]
@@ -80,14 +84,29 @@ do
                 fi
 
                 #Extract actual runtime
-                arrRunTime=(${run_time// / })
-                timems=${arrRunTime[3]}
+                #Split output by tabs
 
-                average=$(bc -l <<<"${average}+${timems}")
+                arrRunTime=(${run_time// / })
+
+                preProcessing=${arrRunTime[7]}
+                memTransfer=${arrRunTime[10]}
+                kernel=${arrRunTime[13]}
+                kmerOverhead=${arrRunTime[16]}
+                sum=${arrRunTime[19]}
+
+                averagePreProc=$(bc -l <<<"${averagePreProc}+${preProcessing}")
+                averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
+                averageKernel=$(bc -l <<<"${averageKernel}+${kernel}")
+                averageKmerOverhead=$(bc -l <<<"${averageKmerOverhead}+${kmerOverhead}")
+                average=$(bc -l <<<"${average}+${sum}")
             done
+            averagePreProc=$(bc -l <<<"${averagePreProc}/${number_of_runs}")
+            averageMemTransfer=$(bc -l <<<"${averageMemTransfer}/${number_of_runs}")
+            averageKernel=$(bc -l <<<"${averageKernel}/${number_of_runs}")
+            averageKmerOverhead=$(bc -l <<<"${averageKmerOverhead}/${number_of_runs}")
             average=$(bc -l <<<"${average}/${number_of_runs}")
-            echo "Average $average ms"
-            echo "Average $average ms" >> "$result_path$f"
+            echo "Average PreProcessing: $averagePreProc ms MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms KmerOverhead: $averageKmerOverhead ms Sum: $average ms"
+            echo "Average PreProcessing: $averagePreProc ms MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms KmerOverhead: $averageKmerOverhead ms Sum: $average ms" >> "$result_path$f"
         done
     done
 done
