@@ -683,8 +683,8 @@ int main(int argc, const char * const argv[]) {
     */
     cudaEventRecord(memTransferStart);
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
-    cudaMemcpyAsync(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
-    cudaMemcpyAsync(Dev_RefSeq, RefSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpy(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpy(Dev_RefSeq, RefSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
 
     cudaEventRecord(memTransferEnd);
     cudaDeviceSynchronize();
@@ -701,16 +701,13 @@ int main(int argc, const char * const argv[]) {
 
     //Calculate time used for preprocessing and memorytransfer, as we have to wait for the kernel to finish anyways.
     float tmpTime = 0;
-    cudaEventElapsedTime(&tmpTime, preProcessingStart, preProcessingEnd);
-    preProcessingTime = tmpTime;
+    cudaEventElapsedTime(&preProcessingTime, preProcessingStart, preProcessingEnd);
 
-    cudaEventElapsedTime(&tmpTime, memTransferStart, memTransferEnd);
-    memTransferTime = tmpTime;
+    cudaEventElapsedTime(&memTransferTime, memTransferStart, memTransferEnd);
 
     //Wait for the kernel to finish and add the time to the kernel time
     cudaDeviceSynchronize();
-    cudaEventElapsedTime(&tmpTime, kernelStart, kernelEnd);
-    kernelTime = tmpTime;
+    cudaEventElapsedTime(&kernelTime, kernelStart, kernelEnd);
 
     if(kMerSizeInPercent != 100) {
         //Process next blocks -> start kmerOverhead timing

@@ -55,7 +55,7 @@
 //#define NBytes 8
 #define NBytes Nuints
 #define NBytes Nuints //number of bytes of shared memory that each thread gets access to (will store his read), set by makefile
-#define PRINT 1 //print 0 will disable print, print 1 enable it
+#define PRINT 0 //print 0 will disable print, print 1 enable it
 
 #define Number_of_Diagonals 9 //2*e+1, hardcoded, but will be overwritten at function call
 //#define F_ErrorThreshold 10
@@ -527,28 +527,15 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err)
 
 int main(int argc, const char * const argv[])
 {
-	if (argc != 4){
-		printf("Incorrect arguments..\n./Snake-on-GPU [ReadLength] [ReadandRefFile] [#reads]\n");
+	if (argc != 5){
+		printf("Incorrect arguments..\n./Snake-on-GPU [ReadLength] [ReadandRefFile] [#reads] [ErrorThreshold]\n");
 		exit(-1);
 	}
 
-	// int DebugMode=atoi(argv[1]);//For me is always 1; Never debugging :-D
-	// int GridSize=atoi(argv[2]);//I basically never used this variable. Just left it for consistance of inputs with the c code.
-	// int KmerSize=atoi(argv[3]);//This is the size of the sliding window (usually a multiples of ReadLength)
 	int ReadLength = atoi(argv[1]);//in my inputs, it is always 100. Just for the generality we keep it as a variable
 	int NumReads = atoi(argv[3]); // Number of reads
-	//int F_ErrorThreshold = atoi(argv[2]);
-	// int NumberOfFilesLines = atoi(argv[7]);//This variable shows the total number of readed lines from the input
-	// int IterationNo= atoi(argv[8]);//Mohammed iterates at least IterationNo times inside his function. Not sure why!
-	// int Concurrent_Lines_Reading = atoi(argv[9]);//This was originally used to show the number of concurrent lines
 
-	// int Cache_line_size = 1024; //in bits
-	// int Size_of_each_read = 256; //in bits
 	int Size_of_uint_in_Bit = 32; //in Bits 
-	// int Size_of_uint_in_Byte = (int)sizeof(uint);
-
-	//uint print = 0x00000001;
-	//printf ("%08x\n ", print);
 
 	FILE * fp;
 	char * line = NULL;
@@ -559,225 +546,171 @@ int main(int argc, const char * const argv[])
 	int Number_of_Uints_inside_each_read = 8;
 	int Number_of_Reads_inside_each_cacheline = 4;
 	int Number_of_warps_inside_each_block = 1; //assuming that the block size is 1024 we have 32 warp inside each block! (Now is 1 for testing)
-	//int Number_of_blocks_inside_each_kernel = 512;
 	int Concurrent_threads_In_Block = warp_size * Number_of_warps_inside_each_block;
 	int Number_of_blocks_inside_each_kernel = ceil(NumReads / Concurrent_threads_In_Block);
 
-	//int Concurrent_threads_In_Block = Number_of_Reads_inside_each_cacheline * Number_of_warps_inside_each_block;
-	int F_ErrorThreshold =0;
-	// int Read_number_inside_each_cacheline = 0; //from 0 to 4
-	// int Uint_number_inside_each_read = 0; //from 0 to 8
-	// int Bit_number_inside_each_uint = 0; //from 0 to 32
+	int F_ErrorThreshold = atoi(argv[4]); //Error threshold
 
-	//printf("Cache_line_size = %d\nSize_of_each_read = %d\nSize_of_uint_in_Bit = %d\nSize_of_uint_in_Byte = %d\nNumber_of_Reads_inside_each_cacheline = %d\nNumber_of_Uints_inside_each_read = %d\nNumber_of_warps_inside_each_block = %d\nRead_number_inside_each_cacheline = %d\nUint_number_inside_each_read = %d\nBit_number_inside_each_uint = %d\n", Cache_line_size, Size_of_each_read, Size_of_uint_in_Bit, Size_of_uint_in_Byte, Number_of_Reads_inside_each_cacheline, Number_of_Uints_inside_each_read, Number_of_warps_inside_each_block, Read_number_inside_each_cacheline, Uint_number_inside_each_read, Bit_number_inside_each_uint);
-	int loopPar = 0;
-	for (loopPar =0; loopPar<=10;loopPar++) {
-		F_ErrorThreshold=(loopPar*ReadLength)/100;
+	int devID;
+	cudaDeviceProp deviceProps;
 
-		int devID;
-		cudaDeviceProp deviceProps;
+	int device_count;
+	cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!");
 
-		int device_count;
-		cudaCheckError(cudaGetDeviceCount(&device_count), "Couldn't get device count!");
-
-		if (device_count == 0)
-		{
-			fprintf(stderr, "gpuDeviceInit() CUDA error: no devices supporting CUDA.\n");
-			exit(EXIT_FAILURE);
-		}
-
-		devID = 0;
-		cudaCheckError(cudaSetDevice(devID), "Couldn't set device!");
-		cudaCheckError(cudaGetDeviceProperties(&deviceProps, devID), "Couldn't get Device Properties");
-		printf("GPU Device %d: \"%s\" with compute capability %d.%d\n\n", devID, deviceProps.name, deviceProps.major, deviceProps.minor);
-
-		//cudaDeviceReset();
-		///////////required arrays inside the host
-		uint* ReadSeq;
-		//ReadSeq = (uint * ) calloc(((NumReads * ReadLength * 2) + 8*sizeof(uint)) / 8*sizeof(uint), sizeof(uint));
-		ReadSeq = (uint * ) calloc(NumReads * 8, sizeof(uint));
-		uint* RefSeq;
-		RefSeq = (uint * ) calloc(NumReads * 8, sizeof(uint));
-		///////////////////////////////////////////////////  Our memory on the GPU side //////////////////////////////////////////////////////////////
-		//////////Required arrays in the device
-		uint* Dev_ReadSeq;
-		//Dev_ReadSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));
-		uint* Dev_RefSeq;
-		//Dev_RefSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));
-		int* Dev_Results;
-		//Dev_Results = (int *) calloc(resultSize, sizeof(int));
-		/////////Mallocing on the device side
-		//cudaMalloc((uint**)&Dev_ReadSeq, sizeof(uint)*UintsReadsWarpsBlocks);
-		//cudaMalloc((uint**)&Dev_RefSeq, sizeof(uint)*UintsReadsWarpsBlocks);
-		//cudaMalloc((int**)&Dev_Results, sizeof(int)*resultSize);
-		cudaMalloc((uint**)&Dev_ReadSeq, (NumReads * 8 * sizeof(uint)));
-		cudaMalloc((uint**)&Dev_RefSeq, (NumReads * 8 * sizeof(uint)));
-		cudaMalloc((int**)&Dev_Results, NumReads * sizeof(int));
-
-		////////////////////////////////////////////////// test purposes     ///////////////////////////////////////////////////////////////
-		/*uint* Dtest_ReadSeq;
-		Dtest_ReadSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));
-		uint* Dtest_RefSeq;
-		Dtest_RefSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));
-		cudaMalloc((uint**)&Dtest_ReadSeq, sizeof(uint)*UintsReadsWarpsBlocks);
-		cudaMalloc((uint**)&Dtest_RefSeq, sizeof(uint)*UintsReadsWarpsBlocks);*/
-
-		int* Dtest_Results;
-		//Dtest_Results = (int *) calloc(resultSize, sizeof(int));
-		cudaMalloc((int**)&Dtest_Results, NumReads * sizeof(int));
-
-		////////////////////////////////////////////////// Final results    ///////////////////////////////////////////////////////////////
-		/*uint* DFinal_ReadSeq;
-		DFinal_ReadSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));
-		uint* DFinal_RefSeq;
-		DFinal_RefSeq = (uint * ) calloc(UintsReadsWarpsBlocks, sizeof(uint));*/
-
-		int* DFinal_Results;
-		//DFinal_Results = (int * ) calloc(resultSize, sizeof(int));
-		DFinal_Results = (int * ) calloc(NumReads, sizeof(int));
-		/////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-		//printf("aaaa = %d\n", ((20%(Size_of_uint_in_Bit/2)) * 2));
-
-		// uint test = 0x00000000;
-		// test = SetBit(test, 31 - 6);
-		// printf("%08x\n", test);
-		int tokenIndex=1;
-		fp = fopen(argv[2], "r");
-		if (!fp){
-			printf("Sorry, the file does not exist or you do not have access permission\n");
-			return 0;
-		}
-		for(int this_read = 0; this_read < NumReads; this_read++){
-			read = getline(&line, &len, fp);
-			tokenIndex=1;
-			for (p = strtok(line, "\t"); p != NULL; p = strtok(NULL, "\t"))
-			{
-				if (tokenIndex==1)
-				{
-					for (int j = 0; j < ReadLength; j++)
-					{
-						if(p[j] == 'A')
-						{
-							//do nothing (this is like storing 00)
-						}
-						else if (p[j] == 'C')
-						{
-							ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
-						}
-						else if (p[j] == 'G')
-						{
-							ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
-						}
-						else if (p[j] == 'T')
-						{
-							ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
-
-							ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
-						}
-						//printf("%c",p[j]);
-						//printf(" %08x", ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)]);
-					}
-				}
-				else if(tokenIndex==2)
-				{
-					for (int j = 0; j < ReadLength; j++)
-					{
-						if(p[j] == 'A')
-						{
-							//do nothing (this is like storing 00)
-						}
-						else if (p[j] == 'C')
-						{
-							RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
-						}
-						else if (p[j] == 'G')
-						{
-							RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
-						}
-						else if (p[j] == 'T')
-						{
-							RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
-
-							RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
-						}
-						//printf("%c",p[j]);
-						//printf(" %08x", RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)]);
-					}
-				}
-				tokenIndex=tokenIndex+1;
-			//printf("\n");
-			}
-		}
-	/*	for(int this_read = 0; this_read < 15; this_read++){
-		printf(" %08x", ReadSeq[this_read]);
-		}*/
-		fclose(fp);
-
-		
-
-		cudaEvent_t start, stop;
-		cudaEventCreate(&start);
-		cudaEventCreate(&stop);
-
-
-		cudaEventRecord(start);
-		
-		//cudaMemcpy(Dev_ReadSeq, ReadSeq, sizeof(uint)*UintsReadsWarpsBlocks, cudaMemcpyHostToDevice);
-		//cudaMemcpy(Dev_RefSeq, RefSeq, sizeof(uint)*UintsReadsWarpsBlocks, cudaMemcpyHostToDevice);
-		//cudaMemcpy(Dev_Results, Results, sizeof(int)*resultSize, cudaMemcpyHostToDevice);
-		cudaMemcpy(Dev_ReadSeq, ReadSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
-		cudaMemcpy(Dev_RefSeq, RefSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
-		//cudaMemcpy(Dev_Results, Results, sizeof(int)*NumReads, cudaMemcpyHostToDevice);
-
-		// int accepted = 0;
-		// for(int i = 0; i < resultSize; i++)
-		// {
-		//   if(DFinal_Results[i] == 1)
-		//     accepted += 1;
-		//   // printf("%d \t %d\n", i+1, DFinal_Results[i]);
-		// }
-		//
-		// printf("E: \t 4 \t Accepted: \t %10d \t Rejected: \t %10d\n", accepted, resultSize - accepted);
-
-		
-		//SneakySnake<<<Number_of_blocks_inside_each_kernel,Concurrent_threads_In_Block>>>(Dev_ReadSeq, Dev_RefSeq, Dtest_ReadSeq, Dtest_RefSeq, Number_of_Uints_inside_each_read, Number_of_Reads_inside_each_cacheline, Number_of_warps_inside_each_block,  Number_of_blocks_inside_each_kernel, Dev_Results, Dtest_Results, F_ErrorThreshold);
-		SneakySnake<<<Number_of_blocks_inside_each_kernel,Concurrent_threads_In_Block>>>(Dev_ReadSeq, Dev_RefSeq, Number_of_Uints_inside_each_read, Number_of_Reads_inside_each_cacheline, Number_of_warps_inside_each_block,  Number_of_blocks_inside_each_kernel, Dtest_Results, F_ErrorThreshold, NumReads);
-
-		cudaDeviceSynchronize();
-
-		// cudaMemcpy(DFinal_ReadSeq, Dtest_ReadSeq, sizeof(uint)*UintsReadsWarpsBlocks, cudaMemcpyDeviceToHost);
-		// cudaMemcpy(DFinal_RefSeq, Dtest_RefSeq, sizeof(uint)*UintsReadsWarpsBlocks, cudaMemcpyDeviceToHost);
-		cudaMemcpy(DFinal_Results, Dtest_Results, sizeof(int)*NumReads, cudaMemcpyDeviceToHost);
-
-		cudaEventRecord(stop);
-		cudaEventSynchronize(stop);
-
-		float milliseconds = 0;
-		cudaEventElapsedTime(&milliseconds, start, stop);
-
-		int accepted = 0;
-		for(int i = 0; i < NumReads; i++)
-		{
-		if(DFinal_Results[i] == 1)
-		  accepted += 1;
-		 //printf("%d \t %d\n", i+1, DFinal_Results[i]);
-		//printf("%d\n", DFinal_Results[i]);
-		}
-
-		printf("E: \t %d \t Snake-on-GPU: \t %5.4f \t Accepted: \t %10d \t Rejected: \t %10d\n", F_ErrorThreshold, milliseconds, accepted, NumReads - accepted);
-
-
-		// printf("#############    We are printing readed back (Copied inside GPU) ReadSeq in CPU side  ###############\n");
-		// for(int i = 0; i < 8; i++)
-		// {
-		// 		printf("%08x\n", DFinal_ReadSeq[i]);
-		// }
-		// printf("##########   We are printing readed back (Copied inside GPU) RefSeq in CPU side #######################\n");
-		// for(int i = 0; i < 8; i++)
-		// {
-		// 	printf("%08x\n", DFinal_RefSeq[i]);
-		// }
+	if (device_count == 0)
+	{
+		fprintf(stderr, "gpuDeviceInit() CUDA error: no devices supporting CUDA.\n");
+		exit(EXIT_FAILURE);
 	}
+
+	devID = 0;
+	cudaCheckError(cudaSetDevice(devID), "Couldn't set device!");
+	cudaCheckError(cudaGetDeviceProperties(&deviceProps, devID), "Couldn't get Device Properties");
+	printf("GPU Device %d: \"%s\" with compute capability %d.%d\n\n", devID, deviceProps.name, deviceProps.major, deviceProps.minor);
+
+	///////////required arrays inside the host
+	uint* ReadSeq;
+	ReadSeq = (uint * ) calloc(NumReads * 8, sizeof(uint));
+	uint* RefSeq;
+	RefSeq = (uint * ) calloc(NumReads * 8, sizeof(uint));
+	///////////////////////////////////////////////////  Our memory on the GPU side //////////////////////////////////////////////////////////////
+	//////////Required arrays in the device
+	uint* Dev_ReadSeq;
+	uint* Dev_RefSeq;
+	int* Dev_Results;
+	/////////Mallocing on the device side
+	cudaMalloc((uint**)&Dev_ReadSeq, (NumReads * 8 * sizeof(uint)));
+	cudaMalloc((uint**)&Dev_RefSeq, (NumReads * 8 * sizeof(uint)));
+	cudaMalloc((int**)&Dev_Results, NumReads * sizeof(int));
+
+	////////////////////////////////////////////////// test purposes     ///////////////////////////////////////////////////////////////
+
+	int* Dtest_Results;
+	cudaMalloc((int**)&Dtest_Results, NumReads * sizeof(int));
+
+	////////////////////////////////////////////////// Final results    ///////////////////////////////////////////////////////////////
+
+	int* DFinal_Results;
+	DFinal_Results = (int * ) calloc(NumReads, sizeof(int));
+	/////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+	int tokenIndex=1;
+	fp = fopen(argv[2], "r");
+	if (!fp){
+		printf("Sorry, the file does not exist or you do not have access permission\n");
+		return 0;
+	}
+	for(int this_read = 0; this_read < NumReads; this_read++){
+		read = getline(&line, &len, fp);
+		tokenIndex=1;
+		for (p = strtok(line, "\t"); p != NULL; p = strtok(NULL, "\t"))
+		{
+			if (tokenIndex==1)
+			{
+				for (int j = 0; j < ReadLength; j++)
+				{
+					if(p[j] == 'A')
+					{
+						//do nothing (this is like storing 00)
+					}
+					else if (p[j] == 'C')
+					{
+						ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
+					}
+					else if (p[j] == 'G')
+					{
+						ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
+					}
+					else if (p[j] == 'T')
+					{
+						ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
+
+						ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(ReadSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
+					}
+				}
+			}
+			else if(tokenIndex==2)
+			{
+				for (int j = 0; j < ReadLength; j++)
+				{
+					if(p[j] == 'A')
+					{
+						//do nothing (this is like storing 00)
+					}
+					else if (p[j] == 'C')
+					{
+						RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
+					}
+					else if (p[j] == 'G')
+					{
+						RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
+					}
+					else if (p[j] == 'T')
+					{
+						RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2));
+
+						RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)] = SetBit(RefSeq[((j*2/Size_of_uint_in_Bit) + this_read * NBytes)], 31 - ((j%(Size_of_uint_in_Bit/2)) * 2 + 1));
+					}
+				}
+			}
+			tokenIndex=tokenIndex+1;
+		}
+	}
+	fclose(fp);
+
+	cudaEvent_t memTransferStart, memTransferEnd;
+	float memTransferTime = 0;	
+
+	cudaEvent_t kernelStart, kernelEnd;
+	float kernelTime = 0;
+
+	cudaEventCreate(&memTransferStart);
+	cudaEventCreate(&memTransferEnd);
+
+	cudaEventCreate(&kernelStart);
+	cudaEventCreate(&kernelEnd);
+
+	cudaEventRecord(memTransferStart);
+	
+	cudaMemcpy(Dev_ReadSeq, ReadSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
+	cudaMemcpy(Dev_RefSeq, RefSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
+	
+	cudaEventRecord(memTransferEnd);
+	cudaEventRecord(kernelStart);
+
+	SneakySnake<<<Number_of_blocks_inside_each_kernel,Concurrent_threads_In_Block>>>(Dev_ReadSeq, Dev_RefSeq, Number_of_Uints_inside_each_read, Number_of_Reads_inside_each_cacheline, Number_of_warps_inside_each_block,  Number_of_blocks_inside_each_kernel, Dtest_Results, F_ErrorThreshold, NumReads);
+
+	cudaEventRecord(kernelEnd);
+	//Calculate memTransfer time while we wait for the kernel to finish
+	cudaEventElapsedTime(&memTransferTime, memTransferStart, memTransferEnd);
+	cudaDeviceSynchronize();
+
+	cudaEventRecord(memTransferStart);
+	cudaMemcpy(DFinal_Results, Dtest_Results, sizeof(int)*NumReads, cudaMemcpyDeviceToHost);
+
+	cudaEventRecord(memTransferEnd);
+	cudaEventSynchronize(memTransferEnd);
+
+	//Calculate kernel time
+	cudaEventElapsedTime(&kernelTime, kernelStart, kernelEnd);
+
+	//Add result memcpy time to memtransfer time
+	float tmpTime = 0;
+	cudaEventElapsedTime(&tmpTime, memTransferStart, memTransferEnd);
+	memTransferTime += tmpTime;
+
+	int accepted = 0;
+	for(int i = 0; i < NumReads; i++)
+	{
+	if(DFinal_Results[i] == 1)
+		accepted += 1;
+	}
+
+	cudaEventDestroy(memTransferStart);
+	cudaEventDestroy(memTransferEnd);
+	cudaEventDestroy(kernelStart);
+	cudaEventDestroy(kernelEnd);
+
+	printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t MemTransfer: \t %5.4f \t Kernel: \t %5.4f \t Sum: \t %5.4f\n", F_ErrorThreshold, accepted, NumReads - accepted, memTransferTime, kernelTime, memTransferTime + kernelTime);
 	return 0;
 }
