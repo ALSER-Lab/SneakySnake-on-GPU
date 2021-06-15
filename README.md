@@ -115,6 +115,10 @@ Todo:
         - [x] Shared memory/Cache config
             Since at the moment were not using shared memory in the kmer variant, we can increase the L1 cache size and decrease the amount of shared memory.
         - [ ] Test using texture memory for read and reference
+            - Normal:   Average PreProcessing: 108.58470000000000000000 ms MemTransfer: 244.73996000000000000000 ms Kernel: 17120.65936000000000000000 ms KmerOverhead: 0 ms Sum: 17473.98438000000000000000 ms
+            - Texture:  Average PreProcessing: 108.33312000000000000000 ms MemTransfer: 242.36664000000000000000 ms Kernel: 15012.56854000000000000000 ms KmerOverhead: 0 ms Sum: 15363.26834000000000000000 ms
+
+            - [ ] Rerun it on the cluster
 
     - [ ] Load and process the file in chunks
 
