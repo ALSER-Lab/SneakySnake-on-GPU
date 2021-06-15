@@ -108,15 +108,15 @@ Todo:
                 - Use kratos10 for cpu runs -> error in 64 threads, ran on only 24 core machine
                 - slurm: node isolation
 
-    - [x] Mixed, for example 1000 1M and 1000 100 mixed in same file.
+    - [x] Mixed, for example 1000 1M BPs and 1000 100 BPs mixed in same file.
     
     - [ ] Optimization
-        - [ ] Check nvvp optimization hints -> Check with Juan
+        - [x] Check nvvp optimization hints -> Check with Juan
         - [x] Shared memory/Cache config
             Since at the moment were not using shared memory in the kmer variant, we can increase the L1 cache size and decrease the amount of shared memory.
         - [ ] Test using texture memory for read and reference
-            - Normal:   Average PreProcessing: 108.58470000000000000000 ms MemTransfer: 244.73996000000000000000 ms Kernel: 17120.65936000000000000000 ms KmerOverhead: 0 ms Sum: 17473.98438000000000000000 ms
-            - Texture:  Average PreProcessing: 108.33312000000000000000 ms MemTransfer: 242.36664000000000000000 ms Kernel: 15012.56854000000000000000 ms KmerOverhead: 0 ms Sum: 15363.26834000000000000000 ms
+            - Normal:   Average PreProcessing: 108.58470 ms MemTransfer: 244.73996 ms Kernel: 17120.65936 ms KmerOverhead: 0 ms Sum: 17473.98438 ms
+            - Texture:  Average PreProcessing: 108.33312 ms MemTransfer: 242.36664 ms Kernel: 15012.56854 ms KmerOverhead: 0 ms Sum: 15363.26834 ms
 
             - [ ] Rerun it on the cluster
 
