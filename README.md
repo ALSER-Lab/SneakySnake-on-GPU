@@ -109,9 +109,12 @@ Todo:
                 - slurm: node isolation
 
     - [x] Mixed, for example 1000 1M and 1000 100 mixed in same file.
-
-    - [ ] Check nvvp optimization hints -> Check with Juan
-
+    
+    - [ ] Optimization
+        - [ ] Check nvvp optimization hints -> Check with Juan
+        - [x] Shared memory/Cache config
+            Since at the moment were not using shared memory in the kmer variant, we can increase the L1 cache size and decrease the amount of shared memory.
+        - [ ] Test using texture memory for read and reference
 
     - [ ] Load and process the file in chunks
 

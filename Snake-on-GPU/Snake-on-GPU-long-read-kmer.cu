@@ -562,6 +562,12 @@ int main(int argc, const char * const argv[]) {
     int devID = 0;
     cudaCheckError(cudaSetDevice(devID), "Couldn't set device!");
 
+    //Set cache configuration
+    cudaDeviceSetCacheConfig(cudaFuncCachePreferL1); //More L1 cache, less shared memory,
+    //For ERR240727_1_E2_30million.txt
+    //without   Average PreProcessing: 32.83616000000000000000 ms MemTransfer: 242.40570000000000000000 ms Kernel: 17257.11252000000000000000 ms KmerOverhead: 0 ms Sum: 17532.35430000000000000000 ms
+    //with      Average PreProcessing: 32.80540000000000000000 ms MemTransfer: 242.38520000000000000000 ms Kernel: 17166.56212000000000000000 ms KmerOverhead: 0 ms Sum: 17441.75272000000000000000 ms
+
     //Determine the lengths and offset required
     uint* ReadBPLengths;
     cudaHostAlloc ((uint**)&ReadBPLengths, (NumReads * 8 + 1) * sizeof(uint), cudaHostAllocMapped);

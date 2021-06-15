@@ -4,9 +4,9 @@ all: Snake-on-GPU.cu
 	nvcc -O3 -D Nuints=8 -o Snake-on-GPU Snake-on-GPU.cu
 	nvcc -O3 -o Snake-on-GPU-long-read-shared-memory-ref Snake-on-GPU-long-read-shared-memory-ref.cu
 	nvcc -O3 -o Snake-on-GPU-long-read-shared-memory-read Snake-on-GPU-long-read-shared-memory-read.cu
-	nvcc -O3 -o Snake-on-GPU-long-read-shared-memory-both Snake-on-GPU-long-read-shared-memory-both.cu
+	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-shared-memory-both Snake-on-GPU-long-read-shared-memory-both.cu
 	nvcc -O3 -o Snake-on-GPU-long-read-two-phase Snake-on-GPU-long-read-two-phase.cu
-	nvcc -O3 -o Snake-on-GPU-long-read-kmer Snake-on-GPU-long-read-kmer.cu
+	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer Snake-on-GPU-long-read-kmer.cu
 
 debug:
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read Snake-on-GPU-long-read.cu
