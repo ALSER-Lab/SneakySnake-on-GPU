@@ -681,6 +681,8 @@ int main(int argc, const char * const argv[]) {
     /*
     *   Memory transfer
     */
+    printf("Transfering %zu bytes\n", Number_of_total_Uints * sizeof(uint) * 2);
+
     cudaEventRecord(memTransferStart);
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
     cudaMemcpy(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);

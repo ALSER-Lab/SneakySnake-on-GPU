@@ -100,15 +100,15 @@ Todo:
         - [x] GPU new
         - [x] GPU old
 
-    - [ ] Run benchmarks again:
+    - [x] Run benchmarks again:
         - [x] Update benchmark script
         - [x] Update benchmark script for 1M
         - [x] Create benchmark script for old Sneak-on-GPU with 100 bp
-        - [ ] Run benchmarks
+        - [x] Run benchmarks
                 - Use kratos10 for cpu runs -> error in 64 threads, ran on only 24 core machine
                 - slurm: node isolation
 
-    - [ ] Mixed, for example 1000 1M and 1000 100 mixed in same file.
+    - [x] Mixed, for example 1000 1M and 1000 100 mixed in same file.
 
     - [ ] Check nvvp optimization hints -> Check with Juan
 

@@ -670,12 +670,15 @@ int main(int argc, const char * const argv[])
 	cudaEventCreate(&kernelStart);
 	cudaEventCreate(&kernelEnd);
 
+	printf("Transfering %d bytes\n", NumReads * 8 * sizeof(uint) * 2);
+
 	cudaEventRecord(memTransferStart);
 	
 	cudaMemcpy(Dev_ReadSeq, ReadSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
 	cudaMemcpy(Dev_RefSeq, RefSeq, NumReads * 8 * sizeof(uint), cudaMemcpyHostToDevice);
 	
 	cudaEventRecord(memTransferEnd);
+	cudaEventSynchronize(memTransferEnd);
 	cudaEventRecord(kernelStart);
 
 	SneakySnake<<<Number_of_blocks_inside_each_kernel,Concurrent_threads_In_Block>>>(Dev_ReadSeq, Dev_RefSeq, Number_of_Uints_inside_each_read, Number_of_Reads_inside_each_cacheline, Number_of_warps_inside_each_block,  Number_of_blocks_inside_each_kernel, Dtest_Results, F_ErrorThreshold, NumReads);
