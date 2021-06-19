@@ -114,11 +114,21 @@ Todo:
         - [x] Check nvvp optimization hints -> Check with Juan
         - [x] Shared memory/Cache config
             Since at the moment were not using shared memory in the kmer variant, we can increase the L1 cache size and decrease the amount of shared memory.
-        - [ ] Test using texture memory for read and reference
+        - [x] Test using texture memory for read and reference
             - Normal:   Average PreProcessing: 108.58470 ms MemTransfer: 244.73996 ms Kernel: 17120.65936 ms KmerOverhead: 0 ms Sum: 17473.98438 ms
             - Texture:  Average PreProcessing: 108.33312 ms MemTransfer: 242.36664 ms Kernel: 15012.56854 ms KmerOverhead: 0 ms Sum: 15363.26834 ms
 
-            - [ ] Rerun it on the cluster
+- [ ] 15.6.21
+    - [x] New KMer scheduling -> kernel takes next kmer to process from a list
+        - 20 ErrorThreshold 30million E2 on GTX 1060
+            - 50% KMER
+                - New:  Time:   2001.5679 ms    Accepted 29817252 -> around 16 times faster
+                - Old:  Time:   32515.2109 ms   Accepted 29817252
+
+    - [ ] Rerun benchmarks
+
+    - [ ] Is the old implementation really correct?
+        - Why is the old gpu faster?
 
     - [ ] Load and process the file in chunks
 
