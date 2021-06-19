@@ -57,10 +57,8 @@ do
             f="$kmerstr$f"
             echo "$f"
 
-            averagePreProc=0
             averageMemTransfer=0
             averageKernel=0
-            averageKmerOverhead=0
             average=0
 
             #Run multiple times
@@ -88,25 +86,19 @@ do
 
                 arrRunTime=(${run_time// / })
 
-                #preProcessing=${arrRunTime[7]}
                 memTransfer=${arrRunTime[7]}
                 kernel=${arrRunTime[10]}
-                #kmerOverhead=${arrRunTime[16]}
                 sum=${arrRunTime[13]}
 
-                averagePreProc=$(bc -l <<<"${averagePreProc}+${preProcessing}")
                 averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
                 averageKernel=$(bc -l <<<"${averageKernel}+${kernel}")
-                averageKmerOverhead=$(bc -l <<<"${averageKmerOverhead}+${kmerOverhead}")
                 average=$(bc -l <<<"${average}+${sum}")
             done
-            averagePreProc=$(bc -l <<<"${averagePreProc}/${number_of_runs}")
             averageMemTransfer=$(bc -l <<<"${averageMemTransfer}/${number_of_runs}")
             averageKernel=$(bc -l <<<"${averageKernel}/${number_of_runs}")
-            averageKmerOverhead=$(bc -l <<<"${averageKmerOverhead}/${number_of_runs}")
             average=$(bc -l <<<"${average}/${number_of_runs}")
-            echo "Average PreProcessing: $averagePreProc ms MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms KmerOverhead: $averageKmerOverhead ms Sum: $average ms"
-            echo "Average PreProcessing: $averagePreProc ms MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms KmerOverhead: $averageKmerOverhead ms Sum: $average ms" >> "$result_path$f"
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms"
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms" >> "$result_path$f"
         done
     done
 done
