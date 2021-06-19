@@ -10,7 +10,7 @@ declare -a error_thresholds_20=(20 20)
 declare -a error_thresholds_10=(10 10)
 declare -a kmer_percent=(100 50 20)
 
-gpu_path="$3/Snake-on-GPU-long-read-kmer-tex"
+gpu_path="$3/Snake-on-GPU-long-read-kmer-tex2"
 
 result_path=$1
 dataset_path=$2
@@ -88,11 +88,11 @@ do
 
                 arrRunTime=(${run_time// / })
 
-                preProcessing=${arrRunTime[7]}
-                memTransfer=${arrRunTime[10]}
-                kernel=${arrRunTime[13]}
-                kmerOverhead=${arrRunTime[16]}
-                sum=${arrRunTime[19]}
+                #preProcessing=${arrRunTime[7]}
+                memTransfer=${arrRunTime[7]}
+                kernel=${arrRunTime[10]}
+                #kmerOverhead=${arrRunTime[16]}
+                sum=${arrRunTime[13]}
 
                 averagePreProc=$(bc -l <<<"${averagePreProc}+${preProcessing}")
                 averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
