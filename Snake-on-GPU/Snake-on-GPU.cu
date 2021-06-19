@@ -547,7 +547,7 @@ int main(int argc, const char * const argv[])
 	int Number_of_Reads_inside_each_cacheline = 4;
 	int Number_of_warps_inside_each_block = 1; //assuming that the block size is 1024 we have 32 warp inside each block! (Now is 1 for testing)
 	int Concurrent_threads_In_Block = warp_size * Number_of_warps_inside_each_block;
-	int Number_of_blocks_inside_each_kernel = ceil(NumReads / Concurrent_threads_In_Block);
+	int Number_of_blocks_inside_each_kernel = ceil(((double) NumReads) / ((double) Concurrent_threads_In_Block));
 
 	int F_ErrorThreshold = atoi(argv[4]); //Error threshold
 
