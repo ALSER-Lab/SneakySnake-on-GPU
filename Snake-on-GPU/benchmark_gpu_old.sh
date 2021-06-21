@@ -5,7 +5,7 @@ declare -a num_reads=(30000000 30000000)
 declare -a error_thresholds_20=(20 20)
 declare -a error_thresholds_10=(10 10)
 
-gpu_path="$3/Snake-on-GPU"
+gpu_path="$3Snake-on-GPU"
 
 result_path=$1
 dataset_path=$2

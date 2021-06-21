@@ -714,6 +714,6 @@ int main(int argc, const char * const argv[])
 	cudaEventDestroy(kernelStart);
 	cudaEventDestroy(kernelEnd);
 
-	printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t MemTransfer: \t %5.4f \t Kernel: \t %5.4f \t Sum: \t %5.4f\n", F_ErrorThreshold, accepted, NumReads - accepted, memTransferTime, kernelTime, memTransferTime + kernelTime);
+	printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t MemTransfer: \t %5.4f \t Kernel: \t %5.4f \t Sum: \t %5.4f GPU: %s\n", F_ErrorThreshold, accepted, NumReads - accepted, memTransferTime, kernelTime, memTransferTime + kernelTime, deviceProps.name);
 	return 0;
 }

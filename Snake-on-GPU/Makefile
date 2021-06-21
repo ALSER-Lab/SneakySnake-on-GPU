@@ -20,6 +20,7 @@ cluster: Snake-on-GPU.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer Snake-on-GPU-long-read-kmer.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
+	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
 
 debug:
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read Snake-on-GPU-long-read.cu

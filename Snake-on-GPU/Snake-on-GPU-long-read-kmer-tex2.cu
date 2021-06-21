@@ -54,7 +54,7 @@
 #define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 #define KMER_SCHEDULE_DEBUG 0
 
@@ -795,6 +795,6 @@ int main(int argc, const char * const argv[]) {
           accepted += 1;
     }
     free(Results);
-    printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t MemTransfer: \t %5.4f ms \t Kernel: \t %5.4f ms \t Sum: \t %5.4f ms \n", ErrorThreshold, accepted, NumReads - accepted, memTransferTime, kernelTime, memTransferTime + kernelTime);
+    printf("E: \t %d \t Accepted: \t %10d \t Rejected: \t %10d \t MemTransfer: \t %5.4f ms \t Kernel: \t %5.4f ms \t Sum: \t %5.4f ms GPU: %s\n", ErrorThreshold, accepted, NumReads - accepted, memTransferTime, kernelTime, memTransferTime + kernelTime, deviceProps.name);
     return 0;
 }
