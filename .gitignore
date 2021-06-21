@@ -7,3 +7,13 @@ results
 Datasets/ERR240727_1_E40_30million.txt
 Datasets/ERR240727_1_E2_30million.txt
 Datasets/LongReads-1M-0001-pairs.txt
+Snake-on-GPU/Snake-on-GPU-long-read-kmer-tex
+Snake-on-GPU/Snake-on-GPU-long-read-kmer
+Snake-on-GPU/Snake-on-GPU-long-read
+Snake-on-GPU/Snake-on-GPU
+Snake-on-GPU/Snake-on-GPU-long-read-kmer2
+Snake-on-GPU/Snake-on-GPU-long-read-kmer-tex2
+Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-both
+Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-read
+Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-ref
+Snake-on-GPU/Snake-on-GPU-long-read-two-phase

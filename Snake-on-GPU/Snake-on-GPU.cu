@@ -518,9 +518,9 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err)
 {
     if(cudaStatus != cudaSuccess)
     {
-        fprintf(stderr, err);
+        fprintf(stderr, "Cuda Error: %s\n", err);
         cudaDeviceReset();
-       exit(EXIT_FAILURE);
+       	exit(EXIT_FAILURE);
     }
 }
 
@@ -540,7 +540,6 @@ int main(int argc, const char * const argv[])
 	FILE * fp;
 	char * line = NULL;
 	size_t len = 0;
-	ssize_t read;
 	char *p;//when reading each char_basepair from the file, we read it into the p.
 
 	int Number_of_Uints_inside_each_read = 8;
@@ -601,7 +600,7 @@ int main(int argc, const char * const argv[])
 		return 0;
 	}
 	for(int this_read = 0; this_read < NumReads; this_read++){
-		read = getline(&line, &len, fp);
+		ssize_t numCharacters = getline(&line, &len, fp);
 		tokenIndex=1;
 		for (p = strtok(line, "\t"); p != NULL; p = strtok(NULL, "\t"))
 		{
@@ -670,7 +669,7 @@ int main(int argc, const char * const argv[])
 	cudaEventCreate(&kernelStart);
 	cudaEventCreate(&kernelEnd);
 
-	printf("Transfering %d bytes\n", NumReads * 8 * sizeof(uint) * 2);
+	printf("Transfering %lu bytes\n", NumReads * 8 * sizeof(uint) * 2);
 
 	cudaEventRecord(memTransferStart);
 	

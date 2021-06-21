@@ -387,7 +387,7 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     char* ptr = strchr(line, '\t');
     for(int i = 1; i <= ReadLength; i++) {
         if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
-            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, ReadLength + i + 1, ptr[i]);
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, ReadLength + i + 1);
             return true;
         }
     }
@@ -410,7 +410,7 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
         exit(-1);
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
-        getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
+        ssize_t numCharacters = getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
         
         char* tabPtr = strchr(line, '\t');
         if(tabPtr == NULL) { //Dumb check for missing tab -> more thorough checks done when actually reading the file 
@@ -449,7 +449,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
         exit(-1);
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
-	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
+	    ssize_t numCharacters = getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
 	    
         uint ReadLength = ReadBPLengths[this_read];
         if(checkLine(line, len, ReadLength, this_read + 1))
@@ -520,7 +520,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
 //used when setting up cuda
 void cudaCheckError(cudaError_t cudaStatus, const char* err) {
     if(cudaStatus != cudaSuccess) {
-        fprintf(stderr, err);
+        fprintf(stderr, "Cuda Error: %s\n", err);
         cudaDeviceReset();
         exit(EXIT_FAILURE);
     }
@@ -542,11 +542,11 @@ int main(int argc, const char * const argv[]) {
 
     int kMerSizeInPercent = atoi(argv[5]);
     if(kMerSizeInPercent >= 100) {
-        printf("WARNING: kMerSize is greater or equal to 100%, kMers are disabled!\n");
+        printf("WARNING: kMerSize is greater or equal to 100%%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
     }
     else if(kMerSizeInPercent <= 0) {
-        printf("WARNING: kMerSize is less or equal to 0%, kMers are disabled!\n");
+        printf("WARNING: kMerSize is less or equal to 0%%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
     }
 
@@ -594,7 +594,7 @@ int main(int argc, const char * const argv[]) {
     //memory allocation inside the host
 
     size_t Number_of_total_Uints = ReadUintOffsets[NumReads];
-    printf("Total uints required: %d\n", Number_of_total_Uints);
+    printf("Total uints required: %zu\n", Number_of_total_Uints);
 
     uint* ReadSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
     uint* RefSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));
@@ -615,7 +615,7 @@ int main(int argc, const char * const argv[]) {
     
     Dev_RefSeq = Dev_ReadSeq + Number_of_total_Uints;
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
-    uint* singNetRout;
+    uint* singNetRout = nullptr;
 #if SNR
     int snr_ints = Number_of_total_Uints * (2 * ErrorThreshold + 1);
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));

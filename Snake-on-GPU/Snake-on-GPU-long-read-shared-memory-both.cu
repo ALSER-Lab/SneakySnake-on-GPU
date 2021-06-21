@@ -416,7 +416,7 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     char* ptr = strchr(line, '\t');
     for(int i = 1; i <= ReadLength; i++) {
         if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
-            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T, G or N\n", readCount, ReadLength + i + 1, ptr[i]);
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T, G or N\n", readCount, ReadLength + i + 1);
             return true;
         }
     }
@@ -438,7 +438,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
         exit(-1);
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
-	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
+	    ssize_t numCharacters = getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
 	    if(checkLine(line, len, ReadLength, this_read + 1))
             return true;
         int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
@@ -505,7 +505,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
 //used when setting up cuda
 void cudaCheckError(cudaError_t cudaStatus, const char* err) {
     if(cudaStatus != cudaSuccess) {
-        fprintf(stderr, err);
+        fprintf(stderr, "Cuda Error: %s\n", err);
         cudaDeviceReset();
         exit(EXIT_FAILURE);
     }
@@ -543,7 +543,7 @@ int main(int argc, const char * const argv[]) {
     //print selected device with its properties
     cudaDeviceProp deviceProps; //struct with properties of CUDA device
     cudaCheckError(cudaGetDeviceProperties(&deviceProps, devID), "Couldn't get Device Properties");
-    printf("GPU Device %d: \"%s\" with compute capability %d.%d Shared memory: %d bytes\n\n", devID, deviceProps.name, deviceProps.major, deviceProps.minor, deviceProps.sharedMemPerMultiprocessor);
+    printf("GPU Device %d: \"%s\" with compute capability %d.%d Shared memory: %zu bytes\n\n", devID, deviceProps.name, deviceProps.major, deviceProps.minor, deviceProps.sharedMemPerMultiprocessor);
     //memory allocation inside the host
     size_t Number_of_Uints_inside_each_read = ReadLength/bpInUint + (ReadLength % bpInUint != 0); //ceiling operation to count number of 32 bit blocks that must be used to store a read/reference
     uint* ReadSeq = (uint*) calloc(NumReads * Number_of_Uints_inside_each_read, sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
@@ -566,7 +566,7 @@ int main(int argc, const char * const argv[]) {
     cudaMalloc((uint**)&Dev_Results, NumReads * sizeof(uint)); //for each read/ref combination we return the lower error bound
 
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
-    uint* singNetRout;
+    uint* singNetRout = nullptr;
 #if SNR
     int snr_ints = NumReads * (Number_of_Uints_inside_each_read + 1) * (2 * ErrorThreshold + 1);
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
@@ -595,7 +595,7 @@ int main(int argc, const char * const argv[]) {
     cudaEventRecord(start);//"start clock"
 
     if(sharedMemoryPerBlock > deviceProps.sharedMemPerMultiprocessor) {
-        printf("Required shared memory is more than %d\n", deviceProps.sharedMemPerMultiprocessor);
+        printf("Required shared memory is more than %zu\n", deviceProps.sharedMemPerMultiprocessor);
     }
     int maxSharedMemory = min(65536 / 2, sharedMemoryPerBlock);
     cudaFuncSetAttribute(SneakySnake, cudaFuncAttributeMaxDynamicSharedMemorySize, maxSharedMemory);

@@ -355,7 +355,7 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     char* ptr = strchr(line, '\t');
     for(int i = 1; i <= ReadLength; i++) {
         if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G') {
-            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, ReadLength + i + 1, ptr[i]);
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, ReadLength + i + 1);
             return true;
         }
     }
@@ -377,7 +377,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
         exit(-1);
     }
     for(int this_read = 0; this_read < NumReads; this_read++) {//iterate over all reads/lines of the file
-	    getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
+	    ssize_t numCharacters = getline(&line, &len, fp);//read the line and store it in the line variable with the buffer length in the len variable
 	    if(checkLine(line, len, ReadLength, this_read + 1))
             return true;
         int read_offset = this_read * (ReadLength/bpInUint + (ReadLength % bpInUint != 0));//offset measured in uint due to which read is examined right now, 1 uint = 32 bit, 1 bp = 4 bit => 8 bp in 1 uint
@@ -438,7 +438,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, int ReadLength, 
 //used when setting up cuda
 void cudaCheckError(cudaError_t cudaStatus, const char* err) {
     if(cudaStatus != cudaSuccess) {
-        fprintf(stderr, err);
+        fprintf(stderr, "Cuda Error: %s\n", err);
         cudaDeviceReset();
         exit(EXIT_FAILURE);
     }
@@ -499,7 +499,7 @@ int main(int argc, const char * const argv[]) {
     cudaMalloc((uint**)&Dev_Results, NumReads * sizeof(uint)); //for each read/ref combination we return the lower error bound
 
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
-    uint* singNetRout;
+    uint* singNetRout = nullptr;
 #if SNR
     int snr_ints = NumReads * (Number_of_Uints_inside_each_read + 1) * (2 * ErrorThreshold + 1);
     cudaMalloc((uint**)&singNetRout, snr_ints * sizeof(uint));
