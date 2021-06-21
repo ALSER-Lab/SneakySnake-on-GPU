@@ -94,7 +94,7 @@ Todo:
     - [x] Sanity check of input variables: Amount of memory not sufficient & ...
 
 
-- [ ] 11.6.21
+- [x] 11.6.21
 
     - [x] Timing in sections: memory transfer, preprocessing, kernel, kmerOverhead
         - [x] GPU new
@@ -110,7 +110,7 @@ Todo:
 
     - [x] Mixed, for example 1000 1M BPs and 1000 100 BPs mixed in same file.
     
-    - [ ] Optimization
+    - [x] Optimization
         - [x] Check nvvp optimization hints -> Check with Juan
         - [x] Shared memory/Cache config
             Since at the moment were not using shared memory in the kmer variant, we can increase the L1 cache size and decrease the amount of shared memory.
@@ -124,11 +124,12 @@ Todo:
             - 50% KMER
                 - New:  Time:   2001.5679 ms    Accepted 29817252 -> around 16 times faster
                 - Old:  Time:   32515.2109 ms   Accepted 29817252
+        - With new KMer implementation using texture memory slows it down instead of making it faster.
 
     - [ ] Rerun benchmarks
 
     - [ ] Is the old implementation really correct?
-        - Why is the old gpu faster?
+        - Why is the old gpu faster? -> probably ran on other gpu, now printing the gpu with the results
 
     - [ ] Load and process the file in chunks
 
