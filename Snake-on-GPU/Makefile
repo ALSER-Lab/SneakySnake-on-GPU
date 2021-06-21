@@ -9,6 +9,7 @@ all: Snake-on-GPU.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer Snake-on-GPU-long-read-kmer.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
+	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
 
 cluster: Snake-on-GPU.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read Snake-on-GPU-long-read.cu
@@ -31,5 +32,6 @@ debug:
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer Snake-on-GPU-long-read-kmer.cu
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
+	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
 clean:
 	rm -f *.o *~ \#* Snake-on-GPU
