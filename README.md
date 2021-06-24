@@ -119,17 +119,38 @@ Todo:
             - Texture:  Average PreProcessing: 108.33312 ms MemTransfer: 242.36664 ms Kernel: 15012.56854 ms KmerOverhead: 0 ms Sum: 15363.26834 ms
 
 - [ ] 15.6.21
+    - [x] - Why was the old gpu faster? -> probably ran on other gpu, now printing the gpu with the results and these make sense.
+
     - [x] New KMer scheduling -> kernel takes next kmer to process from a list
         - 20 ErrorThreshold 30million E2 on GTX 1060
             - 50% KMER
-                - New:  Time:   2001.5679 ms    Accepted 29817252 -> around 16 times faster
-                - Old:  Time:   32515.2109 ms   Accepted 29817252
+                - New KMER:  Time:   2001.5679 ms    Accepted 29817252 -> around 16 times faster
+                - Old KMER:  Time:   32515.2109 ms   Accepted 29817252
         - With new KMer implementation using texture memory slows it down instead of making it faster.
 
-    - [ ] Rerun benchmarks
+    - [x] Fix all compile warnings
 
-    - [ ] Is the old implementation really correct?
-        - Why is the old gpu faster? -> probably ran on other gpu, now printing the gpu with the results
+    - [x] Rerun benchmarks
+        - Why is the TITAN V slower for length 1M, but not for length 100?
+            - TITAN V 
+                - Memory Bandwidth  651.3 GB/s
+                - Base Clock        1200 MHz
+                - Boost Clock       1455 MHz
+            - RTX 2080 TI
+                - Memory Bandwidth  616.0 GB/s 
+                - Base Clock        1350 MHz
+                - Boost Clock       1545 MHz
+
+            - TITAN V has a bit higher memory bandwidth than RTX 2080 TI, but lower clock speeds -> threadblocks take long to execute, 
+              so higher frequency is more important than memory bandwidth?
+
+    - [ ]
+        - Try with examples where the diagonals more match the amount of threads in one block 32
+        - Find the optimum threadblock size
+            -> Variable granularity: formula for threadblocksize
+
+    - [ ] Check for ErrorThreshold at each checkpoint -> has another kmer finished already, then we can also stop
+        - Has a bit of overhead, but as we expect most reads will not be similar it should be better to do it than not.
 
     - [ ] Load and process the file in chunks
 

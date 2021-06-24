@@ -1,0 +1,89 @@
+#!/bin/bash
+
+declare -a datasets=("LongSequences_10K_PBSIM_10Pairs.txt")
+declare -a num_reads=(10)
+declare -a error_thresholds=(10 20 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000)
+declare -a threadblock_size=(8 16 32 64 128 192 256 320 384 448 512 576 640 704 768 832 896 960 1024)
+
+gpu_path="$3/Snake-on-GPU-long-read-kmer-tex2"
+
+result_path=$1
+dataset_path=$2
+
+num_datasets=1 #${#datasets[@]}
+num_error_thresholds=${#error_thresholds[@]}
+num_threadblock_sizes=${#threadblock_size[@]}
+
+declare -i number_of_runs=10
+
+output_line="ErrorThreshold;Diagonals"
+for (( t=0; t<${num_threadblock_sizes}; t++ ));
+do
+    output_line="${output_line};${threadblock_size[$t]}"
+done
+echo ${output_line} > "${result_path}output.txt"
+
+#For each error threshold
+for (( e=0; e<$num_error_thresholds; e++ ));
+do
+    echo "Error threshold: " ${error_thresholds[$e]}
+    diagonals=$((${error_thresholds[$e]} * 2 + 1))
+    output_line="${error_thresholds[$e]};${diagonals}"
+
+    #For each threadblock size
+    for (( t=0; t<${num_threadblock_sizes}; t++ ));
+    do
+        echo "Threadblock size " ${threadblock_size[$t]}
+        #For each dataset ${arraylength}
+        for (( i=0; i<${num_datasets}; i++ ));
+        do
+            index=$(($i + 1))
+            echo $index " / " ${num_datasets} " : " ${datasets[$i]}
+
+            #Get dataset filename
+            f="$(basename -- ${datasets[$i]})"
+
+            #Create result filename
+            f="TB_${threadblock_size[$t]}_$f"
+            str="ET_${error_thresholds[$e]}_"
+            f="$str$f"
+            echo "$f"
+
+            averageMemTransfer=0
+            averageKernel=0
+            average=0
+
+            #Run multiple times
+            for (( j=0; j<$number_of_runs; j++ ));
+            do 
+                echo "Run: $j"
+                gpu="${gpu_path} ${dataset_path}${datasets[$i]} ${num_reads[$i]} ${error_thresholds[$e]} ${threadblock_size[$t]} 100"
+
+                #Run the command
+                gpu_res=$(${gpu})
+
+                #Filter out the time it took
+                run_time=$(grep 'Kernel:' <(echo "$gpu_res"))
+
+                #Extract actual runtime
+                #Split output by tabs
+
+                arrRunTime=(${run_time// / })
+
+                memTransfer=${arrRunTime[7]}
+                kernel=${arrRunTime[10]}
+                sum=${arrRunTime[13]}
+
+                averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
+                averageKernel=$(bc -l <<<"${averageKernel}+${kernel}")
+                average=$(bc -l <<<"${average}+${sum}")
+            done
+            averageMemTransfer=$(bc -l <<<"${averageMemTransfer}/${number_of_runs}")
+            averageKernel=$(bc -l <<<"${averageKernel}/${number_of_runs}")
+            average=$(bc -l <<<"${average}/${number_of_runs}")
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms"
+            output_line="${output_line};${averageKernel}"
+        done
+    done
+    echo ${output_line} >> "${result_path}output.txt"
+done
