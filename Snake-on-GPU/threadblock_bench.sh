@@ -1,16 +1,16 @@
 #!/bin/bash
 
-declare -a datasets=("LongSequences_10K_PBSIM_10Pairs.txt")
-declare -a num_reads=(10)
-declare -a error_thresholds=(10 20 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000)
+declare -a datasets=("LongSequences_10K_PBSIM_10Pairs.txt" "LongSequences_100K_PBSIM_10Pairs.txt")
+declare -a num_reads=(10 10)
+declare -a error_thresholds=(10 20 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000 2100 2200 2300 2400 2500 2600 2700 2800 2900 3000)
 declare -a threadblock_size=(8 16 32 64 128 192 256 320 384 448 512 576 640 704 768 832 896 960 1024)
 
-gpu_path="$3/Snake-on-GPU-long-read-kmer-tex2"
+gpu_path="$3Snake-on-GPU-long-read-kmer2"
 
 result_path=$1
 dataset_path=$2
 
-num_datasets=1 #${#datasets[@]}
+num_datasets=${#datasets[@]}
 num_error_thresholds=${#error_thresholds[@]}
 num_threadblock_sizes=${#threadblock_size[@]}
 
@@ -21,25 +21,24 @@ for (( t=0; t<${num_threadblock_sizes}; t++ ));
 do
     output_line="${output_line};${threadblock_size[$t]}"
 done
-echo ${output_line} > "${result_path}output.txt"
+#echo ${output_line} > "${result_path}output.txt"
 
-#For each error threshold
-for (( e=0; e<$num_error_thresholds; e++ ));
+#For each dataset ${arraylength}
+for (( i=0; i<${num_datasets}; i++ ));
 do
-    echo "Error threshold: " ${error_thresholds[$e]}
-    diagonals=$((${error_thresholds[$e]} * 2 + 1))
-    output_line="${error_thresholds[$e]};${diagonals}"
-
-    #For each threadblock size
-    for (( t=0; t<${num_threadblock_sizes}; t++ ));
+    index=$(($i + 1))
+    echo $index " / " ${num_datasets} " : " ${datasets[$i]}
+    #For each error threshold
+    for (( e=0; e<$num_error_thresholds; e++ ));
     do
-        echo "Threadblock size " ${threadblock_size[$t]}
-        #For each dataset ${arraylength}
-        for (( i=0; i<${num_datasets}; i++ ));
-        do
-            index=$(($i + 1))
-            echo $index " / " ${num_datasets} " : " ${datasets[$i]}
+        echo "Error threshold: " ${error_thresholds[$e]}
+        diagonals=$((${error_thresholds[$e]} * 2 + 1))
+        output_line="${error_thresholds[$e]};${diagonals}"
 
+        #For each threadblock size
+        for (( t=0; t<${num_threadblock_sizes}; t++ ));
+        do
+            echo "Threadblock size " ${threadblock_size[$t]}
             #Get dataset filename
             f="$(basename -- ${datasets[$i]})"
 
@@ -74,6 +73,12 @@ do
                 kernel=${arrRunTime[10]}
                 sum=${arrRunTime[13]}
 
+                gpu_type=""
+                for (( a=16; a<${#arrRunTime[@]}; a++ ));
+                do
+                    gpu_type="${gpu_type} ${arrRunTime[a]}"
+                done
+
                 averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
                 averageKernel=$(bc -l <<<"${averageKernel}+${kernel}")
                 average=$(bc -l <<<"${average}+${sum}")
@@ -84,6 +89,8 @@ do
             echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms"
             output_line="${output_line};${averageKernel}"
         done
+        f="$(basename -- ${datasets[$i]})"
+        f="${gpu_type}_${f}"
+        echo ${output_line} >> "${result_path}${f}"
     done
-    echo ${output_line} >> "${result_path}output.txt"
 done
