@@ -7,7 +7,7 @@ declare -a num_reads=(30000 30000 1 2 10 10)
 declare -a gpu_kmer=(33 33 100 100 20 20)
 declare -a cpu_kmer=(32 32 17 39 20000 2000)
 
-gpu_path="./Snake-on-GPU-long-read-kmer"
+gpu_path="./Snake-on-GPU-long-read-kmer2"
 cpu_path="../../SneakySnake/SneakySnake/main"
 
 arraylength=${#datasets[@]}

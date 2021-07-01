@@ -144,7 +144,7 @@ Todo:
             - TITAN V has a bit higher memory bandwidth than RTX 2080 TI, but lower clock speeds -> threadblocks take long to execute, 
               so higher frequency is more important than memory bandwidth?
 
-    - [ ]
+    - [x]
         - Try with examples where the diagonals more match the amount of threads in one block 32
         - Find the optimum threadblock size
             -> Variable granularity: formula for threadblocksize
