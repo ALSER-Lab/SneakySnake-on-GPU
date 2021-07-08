@@ -118,7 +118,7 @@ Todo:
             - Normal:   Average PreProcessing: 108.58470 ms MemTransfer: 244.73996 ms Kernel: 17120.65936 ms KmerOverhead: 0 ms Sum: 17473.98438 ms
             - Texture:  Average PreProcessing: 108.33312 ms MemTransfer: 242.36664 ms Kernel: 15012.56854 ms KmerOverhead: 0 ms Sum: 15363.26834 ms
 
-- [ ] 15.6.21
+- [x] 15.6.21
     - [x] - Why was the old gpu faster? -> probably ran on other gpu, now printing the gpu with the results and these make sense.
 
     - [x] New KMer scheduling -> kernel takes next kmer to process from a list
@@ -144,13 +144,22 @@ Todo:
             - TITAN V has a bit higher memory bandwidth than RTX 2080 TI, but lower clock speeds -> threadblocks take long to execute, 
               so higher frequency is more important than memory bandwidth?
 
+- [x] 24.6.21
     - [x]
         - Try with examples where the diagonals more match the amount of threads in one block 32
         - Find the optimum threadblock size
             -> Variable granularity: formula for threadblocksize
 
+- [ ] 8.7.21
+
+    - [ ] Recheck/Rerun the threadblock heuristics
+
     - [ ] Check for ErrorThreshold at each checkpoint -> has another kmer finished already, then we can also stop
         - Has a bit of overhead, but as we expect most reads will not be similar it should be better to do it than not.
+
+Optinonal/Future tasks/improvements:
+    - [ ] One threadblock calculates multiple kmers, for example one warp per kmer
+            Then the early termination/result accumulation could be done in shared memory -> reduces atomic operations
 
     - [ ] Load and process the file in chunks
 
