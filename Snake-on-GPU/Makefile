@@ -10,6 +10,7 @@ all: Snake-on-GPU.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
 	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
+	nvcc -O3 -lineinfo -o Snake-on-GPU-long-read-kmer2-earlyexit Snake-on-GPU-long-read-kmer2-earlyexit.cu
 
 cluster: Snake-on-GPU.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read Snake-on-GPU-long-read.cu
@@ -22,6 +23,7 @@ cluster: Snake-on-GPU.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
 	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
+	/usr/local/cuda-11.1/bin/nvcc -O3 -o Snake-on-GPU-long-read-kmer2-earlyexit Snake-on-GPU-long-read-kmer2-earlyexit.cu
 
 debug:
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read Snake-on-GPU-long-read.cu
@@ -33,5 +35,6 @@ debug:
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer-tex Snake-on-GPU-long-read-kmer-tex.cu
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer-tex2 Snake-on-GPU-long-read-kmer-tex2.cu
 	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer2 Snake-on-GPU-long-read-kmer2.cu
+	nvcc -lineinfo -g -o Snake-on-GPU-long-read-kmer2-earlyexit Snake-on-GPU-long-read-kmer2-earlyexit.cu
 clean:
 	rm -f *.o *~ \#* Snake-on-GPU

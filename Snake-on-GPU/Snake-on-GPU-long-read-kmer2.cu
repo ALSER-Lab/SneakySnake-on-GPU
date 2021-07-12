@@ -339,8 +339,9 @@ __global__ void SneakySnake(uint* ReadTex, uint* RefTex, uint* ReadUintOffsets, 
         	AccumulatedErrs += 1;
         checkpoint += 1; //+1 since the element in the vertical routing track does not need to match, but after we counted the error
         __syncthreads();//waits for all threads to load the new checkpoint (would be terrible if escapeLength was resetted before that)
-        if (threadIdx.x == 0)
-            atomicExch(&escapeLength, 0);//resetting escapeLength to 0
+        //if (threadIdx.x == 0)
+            //atomicExch(&escapeLength, 0);//resetting escapeLength to 0
+        escapeLength = 0;
         __syncthreads();
 #if PRINT
         printf("DEBUG %d,%d: Accumulated Errors so far: %d \n", threadIdx.x, blockIdx.x, AccumulatedErrs);

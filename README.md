@@ -151,11 +151,29 @@ Todo:
             -> Variable granularity: formula for threadblocksize
 
 - [ ] 8.7.21
+    - [x] Remove atomicExchange as all threads write the same value
+        ./Snake-on-GPU-long-read-kmer2 ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 100
+        With:
+            E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.2712 ms       Kernel:         2405.8757 ms    Sum:    2414.1470 ms GPU: GeForce GTX 1060 6GB
+        Without:
+            E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.2249 ms       Kernel:         2194.4116 ms    Sum:    2202.6365 ms GPU: GeForce GTX 1060 6GB
 
     - [ ] Recheck/Rerun the threadblock heuristics
 
     - [ ] Check for ErrorThreshold at each checkpoint -> has another kmer finished already, then we can also stop
         - Has a bit of overhead, but as we expect most reads will not be similar it should be better to do it than not.
+
+        Examples:
+        ./Snake-on-GPU-long-read-kmer2 ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 100
+            E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.3359 ms       Kernel:         2212.9612 ms    Sum:    2221.2971 ms GPU: GeForce GTX 1060 6GB
+        ./Snake-on-GPU-long-read-kmer2 ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 50
+            E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.5315 ms       Kernel:         2669.6018 ms    Sum:    2678.1333 ms GPU: GeForce GTX 1060 6GB
+
+        ./Snake-on-GPU-long-read-kmer2-earlyexit ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 100
+            E:       2000    Accepted:             9108      Rejected:              892      MemTransfer:    8.2139 ms       Kernel:         2912.9175 ms    Sum:    2921.1313 ms GPU: GeForce GTX 1060 6GB
+
+        ./Snake-on-GPU-long-read-kmer2-earlyexit ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 50
+            E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.1919 ms       Kernel:         3169.3047 ms    Sum:    3177.4966 ms GPU: GeForce GTX 1060 6GB
 
 Optinonal/Future tasks/improvements:
     - [ ] One threadblock calculates multiple kmers, for example one warp per kmer

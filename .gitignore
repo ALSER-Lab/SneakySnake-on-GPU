@@ -19,5 +19,6 @@ Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-both
 Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-read
 Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-ref
 Snake-on-GPU/Snake-on-GPU-long-read-two-phase
+Snake-on-GPU/Snake-on-GPU-long-read-kmer2-earlyexit
 threadblocks.ods
 Datasets/dataset.tar.xz
