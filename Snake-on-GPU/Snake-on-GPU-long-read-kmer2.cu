@@ -67,7 +67,7 @@
 #define bpInUint (8*((int) sizeof(uint))/bpBits) //number of basepairs in uint (using a 4 bit encoding)
 
 //0000 => 0, everything else => 1
-    #define BP_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
+     #define BP_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
     #define BP_TO_BINARY(uint)  \
 	(uint & 0xC0000000 ? '-' : (uint & 0xF0000000 ? '1' : '0')), \
 	(uint & 0x0C000000 ? '-' : (uint & 0x0F000000 ? '1' : '0')), \
@@ -106,7 +106,9 @@
 	(uint & 0x00000100 ? '1' : '0'), \
 	(uint & 0x00000080 ? '1' : '0'), \
 	(uint & 0x00000040 ? '1' : '0'), \
-	(uint & 0x00000020 ? '1' : '0'), \10000
+	(uint & 0x00000020 ? '1' : '0'), \
+	(uint & 0x00000010 ? '1' : '0'), \
+	(uint & 0x00000008 ? '1' : '0'), \
 	(uint & 0x00000004 ? '1' : '0'), \
 	(uint & 0x00000002 ? '1' : '0'), \
 	(uint & 0x00000001 ? '1' : '0')

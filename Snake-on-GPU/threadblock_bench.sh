@@ -1,8 +1,8 @@
 #!/bin/bash
 
-declare -a datasets=("ERR240727_1_E40_30000Pairs.txt") #("LongSequences_10K_PBSIM_10Pairs.txt" "LongSequences_100K_PBSIM_10Pairs.txt")
-declare -a num_reads=(30000) #(10 10)
-declare -a error_thresholds=(5 7 10 15 20) # 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000 2100 2200 2300 2400 2500 2600 2700 2800 2900 3000)
+declare -a datasets=("LongReads-10K-0001-pairs.txt" "LongReads-100K-0001-pairs.txt")
+declare -a num_reads=(10000 2000)
+declare -a error_thresholds=(5 7 10 15 20 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000 2100 2200 2300 2400 2500 2600 2700 2800 2900 3000)
 declare -a threadblock_size=(8 16 32 64 128 192 256 320 384 448 512 576 640 704 768 832 896 960 1024)
 
 gpu_path="$3Snake-on-GPU-long-read-kmer2"
@@ -14,20 +14,16 @@ num_datasets=${#datasets[@]}
 num_error_thresholds=${#error_thresholds[@]}
 num_threadblock_sizes=${#threadblock_size[@]}
 
-declare -i number_of_runs=10
-
-output_line="ErrorThreshold;Diagonals"
-for (( t=0; t<${num_threadblock_sizes}; t++ ));
-do
-    output_line="${output_line};${threadblock_size[$t]}"
-done
-echo ${output_line} > "${result_path}output.txt"
+declare -i number_of_runs=5
 
 #For each dataset ${arraylength}
 for (( i=0; i<${num_datasets}; i++ ));
 do
     index=$(($i + 1))
     echo $index " / " ${num_datasets} " : " ${datasets[$i]}
+
+    firstTime=1
+
     #For each error threshold
     for (( e=0; e<$num_error_thresholds; e++ ));
     do
@@ -91,6 +87,17 @@ do
         done
         f="$(basename -- ${datasets[$i]})"
         f="${gpu_type}_${f}"
+
+        if [ firstTime == 1 ];
+        then
+            firstTime=0
+            header="ErrorThreshold;Diagonals"
+            for (( t=0; t<${num_threadblock_sizes}; t++ ));
+            do
+                header="${header};${threadblock_size[$t]}"
+            done
+            echo ${header} > "${result_path}${f}"
+        fi
         echo ${output_line} >> "${result_path}${f}"
     done
 done
