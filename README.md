@@ -176,10 +176,10 @@ Todo:
             E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.1919 ms       Kernel:         3169.3047 ms    Sum:    3177.4966 ms GPU: GeForce GTX 1060 6GB
 
 Optinonal/Future tasks/improvements:
-    - [ ] One threadblock calculates multiple kmers, for example one warp per kmer
+    - [ ] One threadblock calculates multiple kmers but with multiple warps, for example one warp per kmer
             Then the early termination/result accumulation could be done in shared memory -> reduces atomic operations
 
-    - [ ] Load and process the file in chunks
+    - [ ] Load and process the file in chunks -> not needed if used in a pipeline
 
     - [ ] Short39
 

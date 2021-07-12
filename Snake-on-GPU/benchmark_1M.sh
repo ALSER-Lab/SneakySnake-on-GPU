@@ -1,4 +1,6 @@
 #!/bin/bash
+#Benches length 1M
+#Arguments: resultspath datasetpath programpath threadblocksize
 
 declare -a datasets=("LongReads-1M-0001-pairs.txt")
 declare -a num_reads=(7367)
@@ -6,7 +8,7 @@ declare -a error_thresholds_20=(200000)
 declare -a error_thresholds_10=(100000)
 declare -a kmer_percent=(100 50 20)
 
-gpu_path="$3/Snake-on-GPU-long-read-kmer2"
+gpu_path="$3Snake-on-GPU-long-read-kmer2"
 
 result_path=$1
 dataset_path=$2
@@ -44,15 +46,6 @@ do
             index=$(($i + 1))
             echo $index " / " ${num_datasets} " : " ${datasets[$i]}
 
-            #Get dataset filename
-            f="$(basename -- ${datasets[$i]})"
-
-            #Create result filename
-            f="_ET_${error_thresholds[$i]}_$f"
-            kmerstr="KMER_$kmer"
-            f="$kmerstr$f"
-            echo "$f"
-
             averageMemTransfer=0
             averageKernel=0
             average=0
@@ -61,13 +54,29 @@ do
             for (( j=0; j<$number_of_runs; j++ ));
             do 
                 echo "Run: $j"
-                gpu="${gpu_path} ${dataset_path}${datasets[$i]} ${num_reads[$i]} ${error_thresholds[$i]} 32 $kmer"
+                gpu="${gpu_path} ${dataset_path}${datasets[$i]} ${num_reads[$i]} ${error_thresholds[$i]} $4 $kmer"
 
                 #Run the command
                 gpu_res=$(${gpu})
 
                 #Filter out the time it took
                 run_time=$(grep 'Kernel:' <(echo "$gpu_res"))
+
+                #Split output by tabs
+                arrRunTime=(${run_time// / })
+
+                gpu_type=""
+                for (( a=16; a<${#arrRunTime[@]}; a++ ));
+                do
+                    gpu_type="${gpu_type} ${arrRunTime[a]}"
+                done
+
+                f="$(basename -- ${datasets[$i]})"
+
+                #Create result filename
+                f="_ET_${error_thresholds[$i]}_${f}"
+                kmerstr="KMER_${kmer}"
+                f="${gpu_type}${kmerstr}${f}"
 
                 #Write result to file
                 if [ $j == 0 ]
@@ -78,23 +87,23 @@ do
                 fi
 
                 #Extract actual runtime
-                #Split output by tabs
-
-                arrRunTime=(${run_time// / })
 
                 memTransfer=${arrRunTime[7]}
                 kernel=${arrRunTime[10]}
                 sum=${arrRunTime[13]}
-                
+                accepted=${arrRunTime[3]}
+                rejected=${arrRunTime[5]}
+
                 averageMemTransfer=$(bc -l <<<"${averageMemTransfer}+${memTransfer}")
                 averageKernel=$(bc -l <<<"${averageKernel}+${kernel}")
                 average=$(bc -l <<<"${average}+${sum}")
             done
+
             averageMemTransfer=$(bc -l <<<"${averageMemTransfer}/${number_of_runs}")
             averageKernel=$(bc -l <<<"${averageKernel}/${number_of_runs}")
             average=$(bc -l <<<"${average}/${number_of_runs}")
-            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms"
-            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms" >> "$result_path$f"
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms Accepted: $accepted Rejected: $rejected"
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms Accepted: $accepted Rejected: $rejected" >> "$result_path$f"
         done
     done
 done

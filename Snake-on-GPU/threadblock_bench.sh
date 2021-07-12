@@ -22,7 +22,7 @@ do
     index=$(($i + 1))
     echo $index " / " ${num_datasets} " : " ${datasets[$i]}
 
-    firstTime=1
+    firstTime=true
 
     #For each error threshold
     for (( e=0; e<$num_error_thresholds; e++ ));
@@ -68,6 +68,8 @@ do
                 memTransfer=${arrRunTime[7]}
                 kernel=${arrRunTime[10]}
                 sum=${arrRunTime[13]}
+                accepted=${arrRunTime[3]}
+                rejected=${arrRunTime[5]}
 
                 gpu_type=""
                 for (( a=16; a<${#arrRunTime[@]}; a++ ));
@@ -82,15 +84,15 @@ do
             averageMemTransfer=$(bc -l <<<"${averageMemTransfer}/${number_of_runs}")
             averageKernel=$(bc -l <<<"${averageKernel}/${number_of_runs}")
             average=$(bc -l <<<"${average}/${number_of_runs}")
-            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms"
+            echo "Average MemTransfer: $averageMemTransfer ms Kernel: $averageKernel ms Sum: $average ms Accepted: $accepted Rejected: $rejected"
             output_line="${output_line};${averageKernel}"
         done
         f="$(basename -- ${datasets[$i]})"
         f="${gpu_type}_${f}"
 
-        if [ firstTime == 1 ];
+        if [ $firstTime == true ];
         then
-            firstTime=0
+            firstTime=false
             header="ErrorThreshold;Diagonals"
             for (( t=0; t<${num_threadblock_sizes}; t++ ));
             do
