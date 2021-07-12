@@ -390,7 +390,7 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     char* ptr = strchr(line, '\t');
     for(int i = 1; ptr[i] != '\n'; i++) {
         if(i > ReadLength) {
-            if (CHECK_FOR_LONGER_REFERENCE && ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N') {
+            if (CHECK_FOR_LONGER_REFERENCE && (ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N')) {
                 printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
                 return true;
             }

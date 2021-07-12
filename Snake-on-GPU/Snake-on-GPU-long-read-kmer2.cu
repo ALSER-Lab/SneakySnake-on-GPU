@@ -106,9 +106,7 @@
 	(uint & 0x00000100 ? '1' : '0'), \
 	(uint & 0x00000080 ? '1' : '0'), \
 	(uint & 0x00000040 ? '1' : '0'), \
-	(uint & 0x00000020 ? '1' : '0'), \
-	(uint & 0x00000010 ? '1' : '0'), \
-	(uint & 0x00000008 ? '1' : '0'), \
+	(uint & 0x00000020 ? '1' : '0'), \10000
 	(uint & 0x00000004 ? '1' : '0'), \
 	(uint & 0x00000002 ? '1' : '0'), \
 	(uint & 0x00000001 ? '1' : '0')
@@ -381,7 +379,7 @@ bool checkLine(char* line, int length, int KmerLengthBPs, int readCount) {
     char* ptr = strchr(line, '\t');
     for(int i = 1; ptr[i] != '\n'; i++) {
         if(i > KmerLengthBPs) {
-            if (CHECK_FOR_LONGER_REFERENCE && ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N') {
+            if (CHECK_FOR_LONGER_REFERENCE && (ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N')) {
                 printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
                 return true;
             }
