@@ -64,6 +64,7 @@
                                 //If this is 1: Blocks with length 32, 32, 32 and 4 are calculated
                                 //If this is 0: Blocks with length 32, 32, 36 are calculated
 
+#define CHECK_FOR_LONGER_REFERENCE 0 //If this is 1, then an error is thrown if the reference is longer than the read
 #define PRINT_KMER_DEBUG 0 //0 disables it, if this is 1 debug information regarding the processing of the kMer-blocks gets printed
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
@@ -387,8 +388,16 @@ bool checkLine(char* line, int length, int ReadLength, int readCount) {
     }
 
     char* ptr = strchr(line, '\t');
-    for(int i = 1; i <= ReadLength; i++) {
-        if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
+    for(int i = 1; ptr[i] != '\n'; i++) {
+        if(i > ReadLength) {
+            if (CHECK_FOR_LONGER_REFERENCE && ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N') {
+                printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
+                return true;
+            }
+            else
+                break;
+        }
+        else if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
             printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, ReadLength + i + 1);
             return true;
         }

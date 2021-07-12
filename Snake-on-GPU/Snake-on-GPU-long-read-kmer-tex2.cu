@@ -56,6 +56,7 @@
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 #define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
+#define CHECK_FOR_LONGER_REFERENCE 0 //If this is 1, then an error is thrown if the reference is longer than the read
 #define KMER_SCHEDULE_DEBUG 0
 
 //#define BitVal(data,y)      ((data>>y) & 1)    // Return Data.Y value
@@ -378,8 +379,16 @@ bool checkLine(char* line, int length, int KmerLengthBPs, int readCount) {
     }
 
     char* ptr = strchr(line, '\t');
-    for(int i = 1; i <= KmerLengthBPs; i++) {
-        if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
+    for(int i = 1; ptr[i] != '\n'; i++) {
+        if(i > KmerLengthBPs) {
+            if (CHECK_FOR_LONGER_REFERENCE && ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N') {
+                printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
+                return true;
+            }
+            else
+                break;
+        }
+        else if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G' && ptr[i] != 'N') {
             printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, KmerLengthBPs + i + 1);
             return true;
         }
