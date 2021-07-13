@@ -2,7 +2,7 @@
 #Benches length 1M
 #Arguments: resultspath datasetpath programpath threadblocksize
 
-declare -a datasets=("LongReads-1M-0001-pairs.txt")
+declare -a datasets=("LongReads-1M-0001-pairs-padded.txt")
 declare -a num_reads=(7367)
 declare -a error_thresholds_20=(200000)
 declare -a error_thresholds_10=(100000)

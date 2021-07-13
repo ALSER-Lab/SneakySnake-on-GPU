@@ -34,6 +34,11 @@
       tsenti@student.ethz.ch
   Date:
   February 18th, 2021
+
+  This is the final variant that should be used for longer reads.
+  Each KMER gets calculated by its own threadblock, but if the sum of errors over all KMERs exceeds the errorThreshold, then all KMERs stop executing,
+  and not only the one which exceeded the errorThreshold. This requires atomic operations, but can be benificial for longer reads, as there is no need
+  to keep running if another KMER already exited because there were to many errors.
 */
 
 #include <stddef.h>
@@ -55,7 +60,7 @@
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
 #define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
-#define CHECK_FOR_LONGER_REFERENCE 0 //If this is 1, then an error is thrown if the reference is longer than the read
+#define CHECK_FOR_LONGER_REFERENCE 1 //If this is 1, then an error is thrown if the reference is longer than the read
 
 #define KMER_SCHEDULE_DEBUG 0
 
@@ -160,11 +165,11 @@ __device__ void printACGT(uint number)
     printf(UINT_TO_ACGT_PATTERN, UINT_TO_ACGT(number));
 }
 
-//The texture ReadTex, RefTex hold the data where all reads (NumReads) are stored in respectively KmerLength_in_Uints uint blocks, the corresponding results
+//The pointers Dev_Read, Dev_Ref hold the data where all reads (#NumReads) are stored in respectively KmerLength_in_Uints uint blocks, the corresponding results
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* ReadTex, uint* RefTex, uint* ReadUintOffsets, uint* ReadLengthsBP, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint kMerInPercent, uint NumReads)
+__global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets, uint* ReadLengthsBP, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint kMerInPercent, uint NumReads)
 {
 #if PRINT
     printf("DEBUG %d,%d: running kernel with thread %d/%d in block %d/%d \n", threadIdx.x, blockIdx.x, threadIdx.x, blockDim.x, blockIdx.x, gridDim.x);
@@ -242,19 +247,19 @@ __global__ void SneakySnake(uint* ReadTex, uint* RefTex, uint* ReadUintOffsets, 
 		        uint RefTmp;
 		        uint ReadTmpHelp;
 
-		        RefTmp = RefTex[start + position];
+		        RefTmp = Dev_Ref[start + position];
                 
                 int ReadPos = start + position + row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
                     if (ReadPos >= original_read_start + original_Read_Length_In_Uints)
                         ReadTmp = 0xffffffff;
 			        else
-				        ReadTmp = ReadTex[ReadPos];
+				        ReadTmp = Dev_Read[ReadPos];
 			
                     if (ReadPos+1 >= original_read_start + original_Read_Length_In_Uints)
 			            ReadTmpHelp = 0xffffffff;
 			        else
-			            ReadTmpHelp = ReadTex[ReadPos + 1];
+			            ReadTmpHelp = Dev_Read[ReadPos + 1];
 
 			        ReadTmp = ReadTmp << bpBits * (absRow % bpInUint);
 			        ReadTmp = ReadTmp | (ReadTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
@@ -262,12 +267,12 @@ __global__ void SneakySnake(uint* ReadTex, uint* RefTex, uint* ReadUintOffsets, 
 			        if (ReadPos < original_read_start)
 				        ReadTmp = 0xffffffff;
 			        else
-                        ReadTmp = ReadTex[ReadPos];
+                        ReadTmp = Dev_Read[ReadPos];
 			
 			        if (ReadPos-1 < original_read_start)//outside bounds, thus 1111 will be used to not have an accidental match
 			            ReadTmpHelp = 0xffffffff;
 			        else
-			            ReadTmpHelp = ReadTex[ReadPos - 1];
+			            ReadTmpHelp = Dev_Read[ReadPos - 1];
 
 			        ReadTmp = ReadTmp >> bpBits * (absRow % bpInUint);
 			        ReadTmp = ReadTmp | (ReadTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
@@ -528,7 +533,7 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
 
 int main(int argc, const char * const argv[]) {
     if (argc != 6) {
-        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent]\n");
+        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read-kmer2-earlyexit [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent]\n");
         exit(-1);
     }
     

@@ -17,7 +17,7 @@ num_datasets=${#datasets[@]}
 num_kmers=${#kmer_percent[@]}
 num_error_thresholds=2
 
-declare -i number_of_runs=1
+declare -i number_of_runs=5
 
 #For each kmer
 for (( k=0; k<$num_kmers; k++ ));

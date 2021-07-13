@@ -9,6 +9,8 @@ Datasets/ERR240727_1_E2_30million.txt
 Datasets/LongReads-10K-0001-pairs.txt
 Datasets/LongReads-100K-0001-pairs.txt
 Datasets/LongReads-1M-0001-pairs.txt
+Datasets/LongReads-1M-0001-pairs-padded.txt
+Datasets/LongReads-100K-0001-pairs-padded.txt
 Snake-on-GPU/Snake-on-GPU-long-read-kmer-tex
 Snake-on-GPU/Snake-on-GPU-long-read-kmer
 Snake-on-GPU/Snake-on-GPU-long-read
@@ -20,5 +22,3 @@ Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-read
 Snake-on-GPU/Snake-on-GPU-long-read-shared-memory-ref
 Snake-on-GPU/Snake-on-GPU-long-read-two-phase
 Snake-on-GPU/Snake-on-GPU-long-read-kmer2-earlyexit
-threadblocks.ods
-Datasets/dataset.tar.xz

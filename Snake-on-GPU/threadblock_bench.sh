@@ -1,6 +1,6 @@
 #!/bin/bash
 
-declare -a datasets=("LongReads-10K-0001-pairs.txt" "LongReads-100K-0001-pairs.txt")
+declare -a datasets=("LongReads-10K-0001-pairs.txt" "LongReads-100K-0001-pairs-padded.txt")
 declare -a num_reads=(10000 2000)
 declare -a error_thresholds=(5 7 10 15 20 30 40 50 60 70 80 90 100 200 300 400 500 600 700 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000 2100 2200 2300 2400 2500 2600 2700 2800 2900 3000)
 declare -a threadblock_size=(8 16 32 64 128 192 256 320 384 448 512 576 640 704 768 832 896 960 1024)
