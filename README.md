@@ -176,11 +176,16 @@ Todo:
             E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.1919 ms       Kernel:         3169.3047 ms    Sum:    3177.4966 ms GPU: GeForce GTX 1060 6GB
 
 Optinonal/Future tasks/improvements:
+
     - [ ] One threadblock calculates multiple kmers but with multiple warps, for example one warp per kmer
-            Then the early termination/result accumulation could be done in shared memory -> reduces atomic operations
+        - Then the early termination/result accumulation could be done in shared memory -> reduces atomic operations
+
+    - [ ] Comparing 2bit and 4bit encoding
+        - 2bit encoding should reduce the required amount of memory to copy and also allow us to compare twice as many bases with one pass
 
     - [ ] Load and process the file in chunks -> not needed if used in a pipeline
 
-    - [ ] Short39
+    - [ ] Short39:
+        Why do cpu and gpu differ?
 
     - [ ] Commenting of code
