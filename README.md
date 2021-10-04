@@ -176,7 +176,7 @@ Todo:
             E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.1919 ms       Kernel:         3169.3047 ms    Sum:    3177.4966 ms GPU: GeForce GTX 1060 6GB
 
 - [x] 4.10.21
-    - [x] Allow for comparison of single reference against multiple reads
+    - [x] Allow for comparison of single read against multiple references
         - [x] Add this feature to cpu versions to be able to compare results
         - [x] Add this feature to gpu version
         - [x] Compare and verify results

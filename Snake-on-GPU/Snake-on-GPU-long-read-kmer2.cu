@@ -168,7 +168,7 @@ __device__ void printACGT(uint number)
 //will be stored in the memory location of Dev_Results with each read having one uint to store the errors. Atomic operations to these elements are needed in case several threads work on the same
 //read since they share the same error counter. EscapeLength denotes a single int that is shared between all threads to get maximum escape segment length => determines next checkpoint
 //singNetRout will only be allocated if SNR = 1 and is used to store the single net routing graph constructed by the algorithm
-__global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets, uint* ReadLengthsBP, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint kMerInPercent, uint NumReads, int singleRef)
+__global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets, uint* ReadLengthsBP, uint* Dev_Results, uint* singNetRout, int ErrThreshold, uint kMerInPercent, uint NumReads, int singleRead)
 {
 #if PRINT
     printf("DEBUG %d,%d: running kernel with thread %d/%d in block %d/%d \n", threadIdx.x, blockIdx.x, threadIdx.x, blockDim.x, blockIdx.x, gridDim.x);
@@ -178,7 +178,7 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
     int kmerIndex = blockIdx.x / NumReads; //The kmer inside the read this block processes
 
 
-    int KmerLengthBPs = ReadLengthsBP[(singleRef == 0) ? readIndex : 0] * kMerInPercent / 100; //Length in bps of this kmer
+    int KmerLengthBPs = ReadLengthsBP[(singleRead == 0) ? readIndex : 0] * kMerInPercent / 100; //Length in bps of this kmer
     KmerLengthBPs -= KmerLengthBPs % 8; //Must be divisible by 8
 
     int KmerLengthUints = KmerLengthBPs / 8; //The length of this kmer in uints
@@ -190,12 +190,12 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
     int original_Read_Length_In_Uints = original_read_end - original_read_start; //Where the original read ends
 
     int start = original_read_start + KmerLengthUints * kmerIndex;///where the kmer starts
-    int refStart = ((singleRef == 0) ? original_read_start : 0) + KmerLengthUints * kmerIndex; //If we do singleRef, then we use the first reference all the time
+    int readStart = KmerLengthUints * kmerIndex;
     int end = start + KmerLengthUints; //where the next kmer will start (just after this kmer ends)
 
     if(original_read_end - end < KmerLengthUints) { //If the next kmer is smaller than a whole kmer, add it to this one
         end = original_read_end;
-        KmerLengthBPs = ReadLengthsBP[(singleRef == 0) ? readIndex : 0] - 8 * KmerLengthUints * kmerIndex;
+        KmerLengthBPs = ReadLengthsBP[(singleRead == 0) ? readIndex : 0] - 8 * KmerLengthUints * kmerIndex;
     }
 
 #if PRINT
@@ -247,19 +247,20 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
 		        uint RefTmp;
 		        uint ReadTmpHelp;
 
-		        RefTmp = Dev_Ref[refStart + position];
+		        RefTmp = Dev_Ref[start + position];
                 
                 int ReadPos = start + position + row/bpInUint;
+                int ReadReadPos = (singleRead == 0) ? ReadPos : readStart + position + row/bpInUint;
 		        if (row > 0) {//net insertion/shift right
                     if (ReadPos >= original_read_start + original_Read_Length_In_Uints)
                         ReadTmp = 0xffffffff;
 			        else
-				        ReadTmp = Dev_Read[ReadPos];
+				        ReadTmp = Dev_Read[ReadReadPos];
 			
                     if (ReadPos+1 >= original_read_start + original_Read_Length_In_Uints)
 			            ReadTmpHelp = 0xffffffff;
 			        else
-			            ReadTmpHelp = Dev_Read[ReadPos + 1];
+			            ReadTmpHelp = Dev_Read[ReadReadPos + 1];
 
 			        ReadTmp = ReadTmp << bpBits * (absRow % bpInUint);
 			        ReadTmp = ReadTmp | (ReadTmpHelp >>  bpBits * (bpInUint - absRow % bpInUint));
@@ -267,12 +268,12 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
 			        if (ReadPos < original_read_start)
 				        ReadTmp = 0xffffffff;
 			        else
-                        ReadTmp = Dev_Read[ReadPos];
+                        ReadTmp = Dev_Read[ReadReadPos];
 			
 			        if (ReadPos-1 < original_read_start)//outside bounds, thus 1111 will be used to not have an accidental match
 			            ReadTmpHelp = 0xffffffff;
 			        else
-			            ReadTmpHelp = Dev_Read[ReadPos - 1];
+			            ReadTmpHelp = Dev_Read[ReadReadPos - 1];
 
 			        ReadTmp = ReadTmp >> bpBits * (absRow % bpInUint);
 			        ReadTmp = ReadTmp | (ReadTmpHelp <<  bpBits * (bpInUint - absRow % bpInUint));
@@ -405,7 +406,7 @@ bool checkLine(char* line, int length, int KmerLengthBPs, int readCount) {
 
 //Reads the file and determines the lengths of the reads in bps and the required offsets in uints used when accessing the read
 //Returns true if an error occures
-bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int NumReads, const char * const filename, int singleRef) {
+bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int NumReads, const char * const filename, int singleRead) {
     FILE * fp;
     char * line = NULL;
     size_t len = 0;
@@ -429,8 +430,8 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
         //Calculate the read length
         readLength = tabPtr - line;
 
-        if((singleRef == 1) && (this_read != 0) && (readLength != ReadBPLengths[0])) {
-            printf("ERROR in read/ref-Pair %d: When using singleRef all reads have to have the same length!", this_read + 1);
+        if((singleRead == 1) && (this_read != 0) && (readLength != ReadBPLengths[0])) {
+            printf("ERROR in read/ref-Pair %d: When using singleRead all references have to have the same length as the read!", this_read + 1);
             return true;
         }
 
@@ -450,7 +451,7 @@ bool determineLengthsAndOffsets(uint* ReadBPLengths, uint* ReadUintOffsets, int 
 
 //this implementation uses 4 bits to encode a single character => allows for more information than just ACTG, for example N (unknown base pair)
 //Returns true if an error occures
-bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLengths, uint* ReadUintOffsets, const char * const filename, int singleRef){
+bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLengths, uint* ReadUintOffsets, const char * const filename, int singleRead){
     FILE * fp;
     char * line = NULL;
     size_t len = 0;
@@ -471,54 +472,55 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
 	    //encoded as: AC ... = 0000 0010 within one uint. Basically BigEndian on word/array level. Thus the second uint stores bases 9-16
         //This encoding allows the use of clz operation
 	    p = strtok(line, "\t");//breaks line using the delimiter "\t", returns pointer to first element (read)
-	    for (int j = 0; j < KmerLengthBPs; j++) {
-            switch(p[j]) {
-                case 'A':
-                    break;//do nothing (this is like storing 0000)
-                case 'C'://should actually just advance by 4 bits, but since array notation jumps by 32 bits we should jump in every 32/4 = 8th iteration one further
-                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1); //sets second bit... 0010 of jth basepair inside uint
-                    break;//                                               offset in basepairs within current uint + second bit
-                case 'G':
-                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets first bit... 0001
-                    break;
-                case 'T':
-                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
-                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
-                    break;
-                default: //Handles everything that isn't a real basepair -> N
-                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
-                    break;
-            }
-	    }
-	    //fill with 1's to count it as an error when comparing a base (ACTG) against nothing
-        for (int j = KmerLengthBPs; j < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)) * bpInUint; j++) {
-            ReadSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
-        }
-
-        if(singleRef == 0 || this_read == 0) { //Only read reference for first read when doing singleRef
-            p = strtok(NULL, "\t");//advances to the next string in the broken line, in this case the reference
+	    
+        if(singleRead == 0 || this_read == 0) { //Only read read for first read when doing singleRead
             for (int j = 0; j < KmerLengthBPs; j++) {
-                switch(p[j]){
+                switch(p[j]) {
                     case 'A':
                         break;//do nothing (this is like storing 0000)
-                    case 'C':
-                        SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
-                        break;
+                    case 'C'://should actually just advance by 4 bits, but since array notation jumps by 32 bits we should jump in every 32/4 = 8th iteration one further
+                        SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1); //sets second bit... 0010 of jth basepair inside uint
+                        break;//                                               offset in basepairs within current uint + second bit
                     case 'G':
-                        SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
+                        SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets first bit... 0001
                         break;
                     case 'T':
-                        SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
-                        SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                        SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits); //sets second and first bit... 0011
+                        SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
                         break;
                     default: //Handles everything that isn't a real basepair -> N
                         SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
                         break;
                 }
             }
+            //fill with 1's to count it as an error when comparing a base (ACTG) against nothing
             for (int j = KmerLengthBPs; j < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)) * bpInUint; j++) {
-                RefSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+                ReadSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
             }
+        }
+
+        p = strtok(NULL, "\t");//advances to the next string in the broken line, in this case the reference
+        for (int j = 0; j < KmerLengthBPs; j++) {
+            switch(p[j]){
+                case 'A':
+                    break;//do nothing (this is like storing 0000)
+                case 'C':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                    break;
+                case 'G':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
+                    break;
+                case 'T':
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits);
+                    SetBit(RefSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 1);
+                    break;
+                default: //Handles everything that isn't a real basepair -> N
+                    SetBit(ReadSeq[j/bpInUint + read_offset], (bpInUint - 1 - j%bpInUint) * bpBits + 2); //0100
+                    break;
+            }
+        }
+        for (int j = KmerLengthBPs; j < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)) * bpInUint; j++) {
+            RefSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
         }
 #if PRINT_READREF_FILE
         for (int k = 0; k < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)); k++)
@@ -544,7 +546,7 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
 
 int main(int argc, const char * const argv[]) {
     if (argc != 6 && argc != 7) {
-        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read-kmer2 [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent] [Optinal: SingleRef(1 or 0)]\n");
+        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read-kmer2 [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent] [Optinal: SingleRead(1 or 0)]\n");
         exit(-1);
     }
     
@@ -565,7 +567,7 @@ int main(int argc, const char * const argv[]) {
         printf("WARNING: kMerSize is less or equal to 0%%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
     }
-    uint singleRef = (argc == 6) ? 0 : atoi(argv[6]); //If this is 1, compare a single reference against multiple reads
+    uint singleRead = (argc == 6) ? 0 : atoi(argv[6]); //If this is 1, compare a single read against multiple references
 
     //get number of CUDA devices (GPUs)
     int device_count;
@@ -586,7 +588,7 @@ int main(int argc, const char * const argv[]) {
     uint* ReadBPLengths = (uint*) calloc(NumReads * 8 + 1, sizeof(uint));
     uint* ReadUintOffsets = ReadBPLengths + NumReads;
 
-    if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename, singleRef))
+    if(determineLengthsAndOffsets(ReadBPLengths, ReadUintOffsets, NumReads, filename, singleRead))
         exit(EXIT_FAILURE);
 
 #if PRINT_KMER_DEBUG
@@ -603,11 +605,11 @@ int main(int argc, const char * const argv[]) {
     size_t Number_of_total_Uints = ReadUintOffsets[NumReads];
     printf("Total uints required: %zu\n", Number_of_total_Uints);
 
-    uint* ReadSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
-    uint* RefSeq = (uint*) calloc((singleRef == 0) ? Number_of_total_Uints : ReadUintOffsets[1], sizeof(uint)); //Only need one reference -> saves memory
+    uint* ReadSeq = (uint*) calloc((singleRead == 0) ? Number_of_total_Uints : ReadUintOffsets[1], sizeof(uint));//32 bit per uint, using a 4 bit encoding we thus have 8 base pairs per pointer
+    uint* RefSeq = (uint*) calloc(Number_of_total_Uints, sizeof(uint));
  
     //read from file into host both the sequences and the references
-    if(readSequences(ReadSeq, RefSeq, NumReads, ReadBPLengths, ReadUintOffsets, filename, singleRef))
+    if(readSequences(ReadSeq, RefSeq, NumReads, ReadBPLengths, ReadUintOffsets, filename, singleRead))
         exit(EXIT_FAILURE);
 
 
@@ -620,16 +622,16 @@ int main(int argc, const char * const argv[]) {
     //Changing during kernel execution
     uint* Dev_Results; //Holds the results of each read
 
-    cudaCheckError(cudaMalloc((uint**)&Dev_ReadSeq, Number_of_total_Uints * sizeof(uint)), "ERROR: GPU does not have enough memory to hold the read and reference pairs! Reduce the number of reads or the size of each read.\n"); //second argument measures in bytes, thus multiplied by sizeof(uint)    
+    cudaCheckError(cudaMalloc((uint**)&Dev_ReadSeq, ((singleRead == 0) ? Number_of_total_Uints : ReadUintOffsets[1]) * sizeof(uint)), "ERROR: GPU does not have enough memory to hold the read and reference pairs! Reduce the number of reads or the size of each read.\n"); //second argument measures in bytes, thus multiplied by sizeof(uint)    
     
-    cudaCheckError(cudaMalloc((uint**)&Dev_RefSeq, ((singleRef == 0) ? Number_of_total_Uints : ReadUintOffsets[1]) * sizeof(uint)), "ERROR: GPU does not have enough memory to hold the read and reference pairs! Reduce the number of reads or the size of each read.\n"); //second argument measures in bytes, thus multiplied by sizeof(uint)
+    cudaCheckError(cudaMalloc((uint**)&Dev_RefSeq, Number_of_total_Uints * sizeof(uint)), "ERROR: GPU does not have enough memory to hold the read and reference pairs! Reduce the number of reads or the size of each read.\n"); //second argument measures in bytes, thus multiplied by sizeof(uint)
 
     cudaCheckError(cudaMalloc((uint**)&Dev_ReadUintOffset, (NumReads + 1) * sizeof(uint)), "ERROR: GPU does not have enough memory to hold control data for each read\n");
 
     cudaCheckError(cudaMalloc((uint**)&Dev_Results, NumReads * sizeof(uint)), "ERROR: GPU does not have enough memory to hold control data for each read\n");
     cudaMemset(Dev_Results, 0, NumReads * sizeof(uint)); //Set status and results to 0
 
-    cudaCheckError(cudaMalloc((uint**)&Dev_ReadLengthBps, ((singleRef == 0) ? NumReads : 1) * sizeof(uint)), "ERROR: GPU does not have enough memory to hold control data for each read\n");
+    cudaCheckError(cudaMalloc((uint**)&Dev_ReadLengthBps, ((singleRead == 0) ? NumReads : 1) * sizeof(uint)), "ERROR: GPU does not have enough memory to hold control data for each read\n");
 
     //option (SNR = 1) to save and later print the constructed SNR graph for each block
     uint* singNetRout = nullptr;
@@ -663,10 +665,10 @@ int main(int argc, const char * const argv[]) {
 
     cudaEventRecord(memTransferStart);
     //copy reads and reference to device memory (DRAM), then when it is used by kernel it is copied to a SMM (cache or register), also initializes result to 0
-    cudaMemcpy(Dev_ReadSeq, ReadSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
-    cudaMemcpy(Dev_RefSeq, RefSeq, ((singleRef == 0) ? Number_of_total_Uints : ReadUintOffsets[1]) * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpy(Dev_ReadSeq, ReadSeq, ((singleRead == 0) ? Number_of_total_Uints : ReadUintOffsets[1]) * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpy(Dev_RefSeq, RefSeq, Number_of_total_Uints * sizeof(uint), cudaMemcpyHostToDevice);
     cudaMemcpy(Dev_ReadUintOffset, ReadUintOffsets, (NumReads + 1) * sizeof(uint), cudaMemcpyHostToDevice);
-    cudaMemcpy(Dev_ReadLengthBps, ReadBPLengths, ((singleRef == 0) ? NumReads : 1) * sizeof(uint), cudaMemcpyHostToDevice);
+    cudaMemcpy(Dev_ReadLengthBps, ReadBPLengths, ((singleRead == 0) ? NumReads : 1) * sizeof(uint), cudaMemcpyHostToDevice);
 
     cudaEventRecord(memTransferEnd);
     cudaDeviceSynchronize();
@@ -681,7 +683,7 @@ int main(int argc, const char * const argv[]) {
     *   Kernel
     */
     cudaEventRecord(kernelStart);
-    SneakySnake<<<100 / kMerSizeInPercent * NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, Dev_ReadUintOffset, Dev_ReadLengthBps, Dev_Results, singNetRout, ErrorThreshold, kMerSizeInPercent, NumReads, singleRef);
+    SneakySnake<<<100 / kMerSizeInPercent * NumReads, Concurrent_threads_In_Read>>>(Dev_ReadSeq, Dev_RefSeq, Dev_ReadUintOffset, Dev_ReadLengthBps, Dev_Results, singNetRout, ErrorThreshold, kMerSizeInPercent, NumReads, singleRead);
     cudaEventRecord(kernelEnd);
 
     //Wait for the kernel to finish and add the time to the kernel time
