@@ -150,7 +150,7 @@ Todo:
         - Find the optimum threadblock size
             -> Variable granularity: formula for threadblocksize
 
-- [ ] 8.7.21
+- [x] 8.7.21
     - [x] Remove atomicExchange as all threads write the same value
         ./Snake-on-GPU-long-read-kmer2 ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 100
         With:
@@ -158,9 +158,9 @@ Todo:
         Without:
             E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.2249 ms       Kernel:         2194.4116 ms    Sum:    2202.6365 ms GPU: GeForce GTX 1060 6GB
 
-    - [ ] Recheck/Rerun the threadblock heuristics
+    - [x] Recheck/Rerun the threadblock heuristics
 
-    - [ ] Check for ErrorThreshold at each checkpoint -> has another kmer finished already, then we can also stop
+    - [x] Check for ErrorThreshold at each checkpoint -> has another kmer finished already, then we can also stop
         - Has a bit of overhead, but as we expect most reads will not be similar it should be better to do it than not.
 
         Examples:
@@ -175,7 +175,13 @@ Todo:
         ./Snake-on-GPU-long-read-kmer2-earlyexit ../Datasets/LongReads-10K-0001-pairs.txt 10000 2000 1024 50
             E:       2000    Accepted:             9008      Rejected:              992      MemTransfer:    8.1919 ms       Kernel:         3169.3047 ms    Sum:    3177.4966 ms GPU: GeForce GTX 1060 6GB
 
-Optinonal/Future tasks/improvements:
+- [ ] 4.10.21
+    - [ ] Allow for comparison of single reference against multiple reads
+        - [x] Add this feature to cpu versions to be able to compare results
+        - [ ] Add this feature to gpu version
+        - [ ] Compare and verify results
+
+Optional/Future tasks/improvements:
 
     - [ ] One threadblock calculates multiple kmers but with multiple warps, for example one warp per kmer
         - Then the early termination/result accumulation could be done in shared memory -> reduces atomic operations
@@ -189,3 +195,4 @@ Optinonal/Future tasks/improvements:
         Why do cpu and gpu differ?
 
     - [ ] Commenting of code
+

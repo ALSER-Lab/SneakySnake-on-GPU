@@ -55,10 +55,10 @@
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
 #define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 #define CHECK_FOR_LONGER_REFERENCE 1 //If this is 1, then an error is thrown if the reference is longer than the read
 #define KMER_SCHEDULE_DEBUG 0
@@ -534,8 +534,8 @@ void cudaCheckError(cudaError_t cudaStatus, const char* err) {
 }
 
 int main(int argc, const char * const argv[]) {
-    if (argc != 6) {
-        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read-kmer2 [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent]\n");
+    if (argc != 6 && argc != 7) {
+        printf("Incorrect number of arguments..\n./Snake-on-GPU-long-read-kmer2 [ReadandRefFile] [#reads] [ErrorThreshold] [ThreadsPerRead] [kMerSizeInPercent] [Optinal: SingleRef(1 or 0)]\n");
         exit(-1);
     }
     
@@ -543,7 +543,7 @@ int main(int argc, const char * const argv[]) {
     uint NumReads = atoi(argv[2]); // Number of read/ref combinations
     const char * const filename = argv[1]; //filename of file with read and ref combinations
     uint ErrorThreshold = atoi(argv[3]);
-    uint Concurrent_threads_In_Read = atoi(argv[4]); 
+    uint Concurrent_threads_In_Read = atoi(argv[4]);
     //should be a multiple of 32 if each thread does exactly the same thing => all warps are always full
     //the SNR problem is subdivided into Concurrent_threads_In_Read many blocks stacked on top of one another. Thus only 1/Concurrent_threads_In_Read many escape segments must be calculated by each read which is then combined after the longest is established for each part. Therefore there is no need to partition the read into chunks since plenty of threads will be concurrently active.
 
@@ -556,6 +556,8 @@ int main(int argc, const char * const argv[]) {
         printf("WARNING: kMerSize is less or equal to 0%%, kMers are disabled!\n");
         kMerSizeInPercent = 100;
     }
+    
+    uint singleRef = (argc == 6) ? 0 : atoi(argv[6]); //If this is 1, compare a single reference against multiple reads
 
     //get number of CUDA devices (GPUs)
     int device_count;
