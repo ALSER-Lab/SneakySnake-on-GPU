@@ -1,6 +1,18 @@
 # Snake-on-GPU-Spring2021
 Enabling long read pre-alignment filtering using Snake-on-GPU, Tobias Senti
 
+Table of different versions:
+| Versions                                  | Description                                                                                                                                                                                                                                 |
+|-------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Snake-on-GpU.cu                           | This is the original version of SneakySnake for GPU implemented by Mohammed Alser.                                                                                                                                                          |
+| Snake-on-GPU-long-read.cu                 | Improved version by Nicolas Menet. Can be used with very long reads/reference pairs.                                                                                                                                                        |
+| Snake-on-GPU-long-read-two-phase.cu       | This variant of the Snake-On-GPU is similar to Snake-On-GPU-long-read, but we split the calculation into two phases. As it turns out, this method is not only slower but also **wrong**. The calculation of checkpoints cannot be split up. |
+| Snake-on-GPU-long-read-shared-memory-*.cu | These use different forms of shared memory as an optimization attempt, but were not successful.                                                                                                                                             |
+| Snake-on-GPU-long-read-kmer.cu            | Initial support for KMERs, but are not implemented in a good way &rightarrow; way to much overhead.                                                                                                                                        |
+| Snake-on-GPU-long-read-kmer-tex*.cu       | Loading the data into texture memory was tried, but didn't seem to improve anything.                                                                                                                                                        |
+| Snake-on-GPU-long-read-kmer2.cu           | **Final and best version.** Changed the way KMERs are handled and is the version which should be used.                                                                                                                                         |
+| Snake-on-GPU-long-read-kmer2-earlyexit.cu | Implements early exit: When a KMER exceeds the error threshold, all other KMERs also stop being calculated. Should be better for longer reads when using KMERs, but requires additional overhead.                                           |
+
 Todo:
 - [x] 23.3.21 Fix trailing dashes in SNR-Graph -> seems to be fixed
 - [x] 30.3.21 Fix the algorithm for error thresholds larger than 7
