@@ -55,10 +55,10 @@
 //#define SharedPartDevice 64
 //#define NBytes 8 //number of bytes of shared memory that each thread gets access to (32 bits = 8 bytes)
 #define PRINT 0 //print 0 will disable print, print 1 enable it, print 2 allows information about individual rows to be leaked and print
-#define SNR 1 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
+#define SNR 0 //SNR 0 will disable the storage of a SNR graph to a file, 1 will enable it
 #define PRINT_READREF_FILE 0 //0 disables it, if this is 1 the input file gets printed to the console
 #define SNR_HEX 0 //0 disables it, if this is 1 the output graph gets printed as HEX values, usefull for debugging
-#define EARLY_EXIT 0 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
+#define EARLY_EXIT 1 //If 1, the algorithm stops calculating if the amount of edits is larger than the error threshold
 
 #define CHECK_FOR_LONGER_REFERENCE 1 //If this is 1, then an error is thrown if the reference is longer than the read
 #define KMER_SCHEDULE_DEBUG 0
@@ -70,20 +70,8 @@
 #define bpBits 4
 #define bpInUint (8*((int) sizeof(uint))/bpBits) //number of basepairs in uint (using a 4 bit encoding)
 
-//0000 => 0, everything else => 1
-     #define BP_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
-    #define BP_TO_BINARY(uint)  \
-	(uint & 0xC0000000 ? '-' : (uint & 0xF0000000 ? '1' : '0')), \
-	(uint & 0x0C000000 ? '-' : (uint & 0x0F000000 ? '1' : '0')), \
-	(uint & 0x00C00000 ? '-' : (uint & 0x00F00000 ? '1' : '0')), \
-	(uint & 0x000C0000 ? '-' : (uint & 0x000F0000 ? '1' : '0')), \
-	(uint & 0x0000C000 ? '-' : (uint & 0x0000F000 ? '1' : '0')), \
-	(uint & 0x00000C00 ? '-' : (uint & 0x00000F00 ? '1' : '0')), \
-	(uint & 0x000000C0 ? '-' : (uint & 0x000000F0 ? '1' : '0')), \
-	(uint & 0x0000000C ? '-' : (uint & 0x0000000F ? '1' : '0')) 
-
-    #define UINT_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c"
-    #define UINT_TO_BINARY(uint)  \
+#define UINT_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c"
+#define UINT_TO_BINARY(uint)  \
 	(uint & 0x80000000 ? '1' : '0'), \
 	(uint & 0x40000000 ? '1' : '0'), \
 	(uint & 0x20000000 ? '1' : '0'), \
@@ -117,41 +105,147 @@
 	(uint & 0x00000002 ? '1' : '0'), \
 	(uint & 0x00000001 ? '1' : '0')
 
-    #define UINT_TO_ACGT_PATTERN "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c"
+#if bpBits == 4
+    #define BP_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
+    #define BP_TO_BINARY(uint)  \
+	(uint & 0xC0000000 ? '-' : (uint & 0xF0000000 ? '1' : '0')), \
+	(uint & 0x0C000000 ? '-' : (uint & 0x0F000000 ? '1' : '0')), \
+	(uint & 0x00C00000 ? '-' : (uint & 0x00F00000 ? '1' : '0')), \
+	(uint & 0x000C0000 ? '-' : (uint & 0x000F0000 ? '1' : '0')), \
+	(uint & 0x0000C000 ? '-' : (uint & 0x0000F000 ? '1' : '0')), \
+	(uint & 0x00000C00 ? '-' : (uint & 0x00000F00 ? '1' : '0')), \
+	(uint & 0x000000C0 ? '-' : (uint & 0x000000F0 ? '1' : '0')), \
+	(uint & 0x0000000C ? '-' : (uint & 0x0000000F ? '1' : '0')) 
+
+    #define UINT_TO_ACGT_PATTERN "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c"
     #define UINT_TO_ACGT(uint)  \
     ((uint & 0xF0000000) == 0x00000000 ? 'A' : 0), \
     ((uint & 0xF0000000) == 0x20000000 ? 'C' : 0), \
     ((uint & 0xF0000000) == 0x10000000 ? 'G' : 0), \
     ((uint & 0xF0000000) == 0x30000000 ? 'T' : 0), \
+    ((uint & 0xF0000000) >  0x30000000 ? 'N' : 0), \
     ((uint & 0x0F000000) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x0F000000) == 0x02000000 ? 'C' : 0), \
     ((uint & 0x0F000000) == 0x01000000 ? 'G' : 0), \
     ((uint & 0x0F000000) == 0x03000000 ? 'T' : 0), \
+    ((uint & 0x0F000000) >  0x03000000 ? 'N' : 0), \
     ((uint & 0x00F00000) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x00F00000) == 0x00200000 ? 'C' : 0), \
     ((uint & 0x00F00000) == 0x00100000 ? 'G' : 0), \
     ((uint & 0x00F00000) == 0x00300000 ? 'T' : 0), \
+    ((uint & 0x00F00000) >  0x00300000 ? 'N' : 0), \
     ((uint & 0x000F0000) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x000F0000) == 0x00020000 ? 'C' : 0), \
     ((uint & 0x000F0000) == 0x00010000 ? 'G' : 0), \
     ((uint & 0x000F0000) == 0x00030000 ? 'T' : 0), \
+    ((uint & 0x000F0000) >  0x00030000 ? 'N' : 0), \
     ((uint & 0x0000F000) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x0000F000) == 0x00002000 ? 'C' : 0), \
     ((uint & 0x0000F000) == 0x00001000 ? 'G' : 0), \
     ((uint & 0x0000F000) == 0x00003000 ? 'T' : 0), \
+    ((uint & 0x0000F000) >  0x00003000 ? 'N' : 0), \
     ((uint & 0x00000F00) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x00000F00) == 0x00000200 ? 'C' : 0), \
     ((uint & 0x00000F00) == 0x00000100 ? 'G' : 0), \
     ((uint & 0x00000F00) == 0x00000300 ? 'T' : 0), \
+    ((uint & 0x00000F00) >  0x00000300 ? 'N' : 0), \
     ((uint & 0x000000F0) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x000000F0) == 0x00000020 ? 'C' : 0), \
     ((uint & 0x000000F0) == 0x00000010 ? 'G' : 0), \
     ((uint & 0x000000F0) == 0x00000030 ? 'T' : 0), \
+    ((uint & 0x000000F0) >  0x00000030 ? 'N' : 0), \
     ((uint & 0x0000000F) == 0x00000000 ? 'A' : 0), \
     ((uint & 0x0000000F) == 0x00000002 ? 'C' : 0), \
     ((uint & 0x0000000F) == 0x00000001 ? 'G' : 0), \
-    ((uint & 0x0000000F) == 0x00000003 ? 'T' : 0) \
-	
+    ((uint & 0x0000000F) == 0x00000003 ? 'T' : 0), \
+    ((uint & 0x0000000F) >  0x00000003 ? 'N' : 0)
+#elif bpBits == 2
+    #define BP_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c"
+    #define BP_TO_BINARY(uint) \
+    (uint & 0xC0000000 ? '1' : '0'), \
+    (uint & 0x30000000 ? '1' : '0'), \
+    (uint & 0x0C000000 ? '1' : '0'), \
+    (uint & 0x03000000 ? '1' : '0'), \
+    (uint & 0x00C00000 ? '1' : '0'), \
+    (uint & 0x00300000 ? '1' : '0'), \
+    (uint & 0x000C0000 ? '1' : '0'), \
+    (uint & 0x00030000 ? '1' : '0'), \
+    (uint & 0x0000C000 ? '1' : '0'), \
+    (uint & 0x00003000 ? '1' : '0'), \
+    (uint & 0x00000C00 ? '1' : '0'), \
+    (uint & 0x00000300 ? '1' : '0'), \
+    (uint & 0x000000C0 ? '1' : '0'), \
+    (uint & 0x00000030 ? '1' : '0'), \
+    (uint & 0x0000000C ? '1' : '0'), \
+    (uint & 0x00000003 ? '1' : '0')
+
+    #define UINT_TO_ACGT_PATTERN "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c"
+    #define UINT_TO_ACGT(uint)  \
+    ((uint & 0xC0000000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0xC0000000) == 0x40000000 ? 'G' : 0), \
+    ((uint & 0xC0000000) == 0x80000000 ? 'C' : 0), \
+    ((uint & 0xC0000000) == 0xC0000000 ? 'T' : 0), \
+    ((uint & 0x30000000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x30000000) == 0x10000000 ? 'G' : 0), \
+    ((uint & 0x30000000) == 0x20000000 ? 'C' : 0), \
+    ((uint & 0x30000000) == 0x30000000 ? 'T' : 0), \
+    ((uint & 0x0C000000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x0C000000) == 0x04000000 ? 'G' : 0), \
+    ((uint & 0x0C000000) == 0x08000000 ? 'C' : 0), \
+    ((uint & 0x0C000000) == 0x0C000000 ? 'T' : 0), \
+    ((uint & 0x03000000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x03000000) == 0x01000000 ? 'G' : 0), \
+    ((uint & 0x03000000) == 0x02000000 ? 'C' : 0), \
+    ((uint & 0x03000000) == 0x03000000 ? 'T' : 0), \
+    ((uint & 0x00C00000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00C00000) == 0x00400000 ? 'G' : 0), \
+    ((uint & 0x00C00000) == 0x00800000 ? 'C' : 0), \
+    ((uint & 0x00C00000) == 0x00C00000 ? 'T' : 0), \
+    ((uint & 0x00300000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00300000) == 0x00100000 ? 'G' : 0), \
+    ((uint & 0x00300000) == 0x00200000 ? 'C' : 0), \
+    ((uint & 0x00300000) == 0x00300000 ? 'T' : 0), \
+    ((uint & 0x000C0000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x000C0000) == 0x00040000 ? 'G' : 0), \
+    ((uint & 0x000C0000) == 0x00080000 ? 'C' : 0), \
+    ((uint & 0x000C0000) == 0x000C0000 ? 'T' : 0), \
+    ((uint & 0x00030000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00030000) == 0x00010000 ? 'G' : 0), \
+    ((uint & 0x00030000) == 0x00020000 ? 'C' : 0), \
+    ((uint & 0x00030000) == 0x00030000 ? 'T' : 0), \
+    ((uint & 0x0000C000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x0000C000) == 0x00004000 ? 'G' : 0), \
+    ((uint & 0x0000C000) == 0x00008000 ? 'C' : 0), \
+    ((uint & 0x0000C000) == 0x0000C000 ? 'T' : 0), \
+    ((uint & 0x00003000) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00003000) == 0x00001000 ? 'G' : 0), \
+    ((uint & 0x00003000) == 0x00002000 ? 'C' : 0), \
+    ((uint & 0x00003000) == 0x00003000 ? 'T' : 0), \
+    ((uint & 0x00000C00) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00000C00) == 0x00000400 ? 'G' : 0), \
+    ((uint & 0x00000C00) == 0x00000800 ? 'C' : 0), \
+    ((uint & 0x00000C00) == 0x00000C00 ? 'T' : 0), \
+    ((uint & 0x00000300) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00000300) == 0x00000100 ? 'G' : 0), \
+    ((uint & 0x00000300) == 0x00000200 ? 'C' : 0), \
+    ((uint & 0x00000300) == 0x00000300 ? 'T' : 0), \
+    ((uint & 0x000000C0) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x000000C0) == 0x00000040 ? 'G' : 0), \
+    ((uint & 0x000000C0) == 0x00000080 ? 'C' : 0), \
+    ((uint & 0x000000C0) == 0x000000C0 ? 'T' : 0), \
+    ((uint & 0x00000030) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00000030) == 0x00000010 ? 'G' : 0), \
+    ((uint & 0x00000030) == 0x00000020 ? 'C' : 0), \
+    ((uint & 0x00000030) == 0x00000030 ? 'T' : 0), \
+    ((uint & 0x0000000C) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x0000000C) == 0x00000004 ? 'G' : 0), \
+    ((uint & 0x0000000C) == 0x00000008 ? 'C' : 0), \
+    ((uint & 0x0000000C) == 0x0000000C ? 'T' : 0), \
+    ((uint & 0x00000003) == 0x00000000 ? 'A' : 0), \
+    ((uint & 0x00000003) == 0x00000001 ? 'G' : 0), \
+    ((uint & 0x00000003) == 0x00000002 ? 'C' : 0), \
+    ((uint & 0x00000003) == 0x00000003 ? 'T' : 0)
+#endif
 
 //Function can be used for debugging, just prints a single uint in binary format on the command line.
 __device__ void printBinary(uint number)
@@ -179,9 +273,9 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
 
 
     int KmerLengthBPs = ReadLengthsBP[(singleRead == 0) ? readIndex : 0] * kMerInPercent / 100; //Length in bps of this kmer
-    KmerLengthBPs -= KmerLengthBPs % 8; //Must be divisible by 8
+    KmerLengthBPs -= KmerLengthBPs % bpBits; //Must be divisible by 8
 
-    int KmerLengthUints = KmerLengthBPs / 8; //The length of this kmer in uints
+    int KmerLengthUints = KmerLengthBPs / bpBits; //The length of this kmer in uints
 
     int AccumulatedErrs = 0;//errors over whole read, set by all threads to avoid another synchronization and used to detect early finish of function
 
@@ -195,7 +289,7 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
 
     if(original_read_end - end < KmerLengthUints) { //If the next kmer is smaller than a whole kmer, add it to this one
         end = original_read_end;
-        KmerLengthBPs = ReadLengthsBP[(singleRead == 0) ? readIndex : 0] - 8 * KmerLengthUints * kmerIndex;
+        KmerLengthBPs = ReadLengthsBP[(singleRead == 0) ? readIndex : 0] - bpBits * KmerLengthUints * kmerIndex;
     }
 
 #if PRINT
@@ -295,7 +389,7 @@ __global__ void SneakySnake(uint* Dev_Read, uint* Dev_Ref, uint* ReadUintOffsets
                 if(position_index >= 0 && position_index < original_Read_Length_In_Uints) {
                     uint output = xorComparison;
                     if (start + position == end-1) {
-                        output |= 0xCCCCCCCC & (0xFFFFFFFF >> (32 - __ffs(output)));
+                        output |= ((bpBits == 4) ? 0xCCCCCCCC : 0xFFFFFFFF) & (0xFFFFFFFF >> (32 - __ffs(output)));
                     }
                     
                     singNetRout[snr_index] = output;
@@ -379,14 +473,22 @@ bool checkLine(char* line, int length, int KmerLengthBPs, int readCount) {
     }
 
     for(int i = 0; i < KmerLengthBPs; i++) {
+#if bpBits == 4
         if(line[i] != 'A' && line[i] != 'C' && line[i] != 'T' && line[i] != 'G' && line[i] != 'N') {
             printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, i + 1);
             return true;
         }
+#else
+        if(line[i] != 'A' && line[i] != 'C' && line[i] != 'T' && line[i] != 'G') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, i + 1);
+            return true;
+        }
+#endif
     }
 
     char* ptr = strchr(line, '\t');
     for(int i = 1; ptr[i] != '\n'; i++) {
+#if bpBits == 4
         if(i > KmerLengthBPs) {
             if (CHECK_FOR_LONGER_REFERENCE && (ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G' || ptr[i] == 'N')) {
                 printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
@@ -399,6 +501,20 @@ bool checkLine(char* line, int length, int KmerLengthBPs, int readCount) {
             printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T,G or N\n", readCount, KmerLengthBPs + i + 1);
             return true;
         }
+#else
+        if(i > KmerLengthBPs) {
+            if (CHECK_FOR_LONGER_REFERENCE && (ptr[i] == 'A' || ptr[i] == 'C' || ptr[i] == 'T' || ptr[i] == 'G')) {
+                printf("ERROR in read/ref-Pair %d: Reference is longer than read!\n", readCount);
+                return true;
+            }
+            else
+                break;
+        }
+        else if(ptr[i] != 'A' && ptr[i] != 'C' && ptr[i] != 'T' && ptr[i] != 'G') {
+            printf("ERROR in read/ref-Pair %d: Character %d is not A,C,T or G\n", readCount, KmerLengthBPs + i + 1);
+            return true;
+        }
+#endif
     }
 
     return false;
@@ -495,7 +611,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
             }
             //fill with 1's to count it as an error when comparing a base (ACTG) against nothing
             for (int j = KmerLengthBPs; j < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)) * bpInUint; j++) {
-                ReadSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+                ReadSeq[j/bpInUint + read_offset] |= ((bpBits == 4) ? 0x0F : 0x03 << ((bpInUint - 1 - j%bpInUint) * bpBits));
             }
         }
 
@@ -520,7 +636,7 @@ bool readSequences(uint * ReadSeq, uint * RefSeq, int NumReads, uint* ReadBPLeng
             }
         }
         for (int j = KmerLengthBPs; j < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)) * bpInUint; j++) {
-            RefSeq[j/bpInUint + read_offset] |= (0x0F << ((bpInUint - 1 - j%bpInUint) * bpBits));
+            RefSeq[j/bpInUint + read_offset] |= ((bpBits == 4) ? 0x0F : 0x03 << ((bpInUint - 1 - j%bpInUint) * bpBits));
         }
 #if PRINT_READREF_FILE
         for (int k = 0; k < (KmerLengthBPs/bpInUint + (KmerLengthBPs % bpInUint != 0)); k++)
@@ -550,7 +666,6 @@ int main(int argc, const char * const argv[]) {
         exit(-1);
     }
     
-    //int KmerLengthBPs = atoi(argv[1]);//Length of reads measured in base pairs, at the same time this is also the length of a potential reference sequences that could match
     uint NumReads = atoi(argv[2]); // Number of read/ref combinations
     const char * const filename = argv[1]; //filename of file with read and ref combinations
     uint ErrorThreshold = atoi(argv[3]);
@@ -642,7 +757,7 @@ int main(int argc, const char * const argv[]) {
         printf("ERROR: GPU does not have enough memory to hold the snr-graph! Disable the snr graph, reduce the number of reads or the size of each read.\n");
         exit(EXIT_FAILURE);
     }
-    cudaMemset (singNetRout, 0xCCCCCCCC, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
+    cudaMemset (singNetRout, (bpBits == 4) ? 0xCCCCCCCC : 0xFFFFFFFF, snr_ints * sizeof(uint)); //Initializes SNR to repeated 1100's to indicate with which part was not calculated, note thst this combination cannot be achieved by xor of ACTG
 #endif
 
     //used to record the ellapsed time
@@ -737,7 +852,7 @@ int main(int argc, const char * const argv[]) {
         fprintf(fSNR, "                ");
 
         uint kMerSize = ReadBPLengths[block] * kMerSizeInPercent / 100;
-        kMerSize = kMerSize - kMerSize % 8; //Round down to next multiple of 8
+        kMerSize = kMerSize - kMerSize % bpInUint; //Round down to next multiple of bpInUint
 
         for (int n = 0; n < ReadBPLengths[block]; n++) {
             if(n != 0 && n % kMerSize == 0)
@@ -750,9 +865,9 @@ int main(int argc, const char * const argv[]) {
     	    fprintf(fSNR, "row %10d: ", r - ErrorThreshold);
             int Number_of_Uints_in_read = ReadBPLengths[block]/bpInUint + (ReadBPLengths[block] % bpInUint != 0);
 	        for (int pos = 0; pos < (Number_of_Uints_in_read); pos++) {
-                if(kMerSizeInPercent != 100 && pos != 0 && pos % (kMerSize / 8) == 0) {
+                if(kMerSizeInPercent != 100 && pos != 0 && pos % (kMerSize / bpInUint) == 0) {
 #if !RUN_LAST_BLOCK_ALONE
-                    if(pos * 8 + kMerSize < ReadBPLengths[block])
+                    if(pos * bpInUint + kMerSize < ReadBPLengths[block])
 #endif
                     fprintf(fSNR, " ");
                 }
