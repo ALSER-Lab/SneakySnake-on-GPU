@@ -1,5 +1,5 @@
-# Snake-on-GPU-Spring2021
-Enabling long read pre-alignment filtering using Snake-on-GPU, Tobias Senti
+# SneakySnake-on-GPU
+Enabling long read pre-alignment filtering using Snake-on-GPU, Tobias Senti, Juan Gomez Luna, Mohammed Alser
 
 Table of different versions:
 | Versions                                  | Description                                                                                                                                                                                                                                 |
